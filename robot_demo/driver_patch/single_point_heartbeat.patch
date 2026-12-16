@@ -1,0 +1,42 @@
+--- a/inex_ros2_driver/src/components/request_component.cpp
++++ b/inex_ros2_driver/src/components/request_component.cpp
+@@ -41,6 +41,7 @@
+ #include "inex_ros2_interface/srv/remove_tf.hpp"
+ #include "inex_ros2_interface/srv/hot_reset.hpp"
+ #include "inex_ros2_interface/srv/stop_single_point_heartbeat.hpp"
++#include "inex_ros2_interface/srv/send_single_point_heartbeat.hpp"
+ #include "inex_ros2_interface/srv/set_motion_profile.hpp"
+ #include "inex_ros2_interface/srv/set_motion_servo_mode.hpp"
+ #include "inex_ros2_interface/srv/set_dual_arm_coordination.hpp"
+@@ -106,6 +107,7 @@
+ using inex_ros2_interface::srv::RemoveTf;
+ using inex_ros2_interface::srv::HotReset;
+ using inex_ros2_interface::srv::StopSinglePointHeartbeat;
++using inex_ros2_interface::srv::SendSinglePointHeartbeat;
+ using inex_ros2_interface::srv::SetMotionProfile;
+ using inex_ros2_interface::srv::SetMotionServoMode;
+ using inex_ros2_interface::srv::SetDualArmCoordination;
+@@ -360,6 +362,13 @@
+         client_.hotReset(ec);
+         res->code = ec ? ec.value() : 0;
+     });
++    // Explicit caller-owned renewal. No timer: loss of the ROS caller must
++    // retain robot_manager's native single-point heartbeat timeout behavior.
++    registerService<SendSinglePointHeartbeat>("/inex/send_single_point_heartbeat", [this](const SendSinglePointHeartbeat::Request::SharedPtr&, const SendSinglePointHeartbeat::Response::SharedPtr& res) {
++        std::error_code ec;
++        client_.sendSinglePointHeartbeat(ec);
++        res->code = ec ? ec.value() : 0;
++    });
+     registerService<StopSinglePointHeartbeat>("/inex/stop_single_point_heartbeat", [this](const StopSinglePointHeartbeat::Request::SharedPtr& , const StopSinglePointHeartbeat::Response::SharedPtr& res) {
+         std::error_code ec;
+         client_.stopSinglePointHeartbeat(ec);
+--- a/inex_ros2_interface/CMakeLists.txt
++++ b/inex_ros2_interface/CMakeLists.txt
+@@ -53,6 +53,7 @@
+   "srv/RemoveTf.srv"
+   "srv/HotReset.srv"
+   "srv/StopSinglePointHeartbeat.srv"
++  "srv/SendSinglePointHeartbeat.srv"
+   "srv/SetMotionProfile.srv"
+   "srv/SetMotionServoMode.srv"
+   "srv/SetDualArmCoordination.srv"

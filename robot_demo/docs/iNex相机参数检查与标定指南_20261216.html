@@ -1,0 +1,378 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iNex相机参数检查与标定指南_20261216</title><style>body{font:16px/1.8 system-ui,"Noto Sans CJK SC",sans-serif;color:#1c2b39;background:#eef2f5;margin:0}main{box-sizing:border-box;max-width:1120px;margin:32px auto;padding:42px;background:white;border-top:6px solid #156e87}h1,h2,h3{line-height:1.4;color:#12475d}h2{border-bottom:1px solid #dae4e9;padding-bottom:10px;margin-top:36px}table{width:100%;border-collapse:collapse;font-size:14px;table-layout:auto;margin:20px 0}th,td{border:1px solid #ccd9e0;padding:9px;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf2f6;text-align:left}pre{background:#f3f6f8;padding:16px;border-left:3px solid #2d7c95;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 monospace}code{font-family:monospace;overflow-wrap:anywhere}a{color:#086c96}li{margin:7px 0}@media(max-width:650px){main{padding:18px;margin:0}table{font-size:12px}th,td{padding:5px}h1{font-size:26px}}@media print{body{background:white;font-size:10pt}main{margin:0;padding:0;border:0}pre{font-size:8pt}h2,h3{break-after:avoid}tr{break-inside:avoid}}</style><main><h1>iNex 相机参数检查与标定指南</h1>
+<p>日期：2026-12-16｜对象：ms-thor 上的头部与两台腕部相机｜状态：已读取现有参数，尚未采集标定板数据、求解新的标定结果或写入设备。</p>
+<h2>1. 检查结论</h2>
+<p><strong>三台相机都有可读取的彩色和深度内参，共 6 组。相机内部的深度—彩色外参也已找到；相机相对机器人头部/法兰的实测安装外参仍需要标定。</strong></p>
+<table>
+<thead>
+<tr>
+<th>位置/网页标识</th>
+<th>实际型号、序列号</th>
+<th>内参来源与分辨率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>头部 <code>head</code></td>
+<td>Orbbec Gemini 335Lg，<code>CPBJ463000B6</code>；固件 1.6.00</td>
+<td>在线 <code>CameraInfo</code>；彩色 1280×720，深度 848×480</td>
+</tr>
+<tr>
+<td>腕部 A <code>wrist_a</code></td>
+<td>Intel RealSense D405，<code>260322274065</code>；固件 5.17.3.10</td>
+<td>在线 <code>CameraInfo</code>；彩色和深度均为 640×480</td>
+</tr>
+<tr>
+<td>腕部 B <code>wrist_b</code></td>
+<td>Intel RealSense D405，<code>260322276369</code>；固件 5.17.0.10</td>
+<td>在线 <code>CameraInfo</code>；彩色和深度均为 640×480</td>
+</tr>
+</tbody>
+</table>
+<p>头部型号/序列号来自实际启动日志，不仅依据 <code>head_gemini330.launch.py</code> 文件名。两台 D405 由设备信息接口和 SDK 枚举共同确认。A/B 对应实际左手或右手尚未在现场核实；请用物理标签、观察画面中放入的不同标识来确认，并记录序列号，不通过移动机器人猜测。</p>
+<p>本次只读搜索了 <code>/home/user/workspace</code>、<code>/opt/inex/config</code> 和 <code>/home/user/.ros/camera_info</code>，排除编译产物、日志、第三方代码、测试和示例目录。未检出包含相机矩阵/手眼变换等关键词的现成应用标定配置。该结果表示这些范围内没有找到，并不证明整机所有存储位置都不存在其他厂家标定资料。</p>
+<p>原始证据位于 <code>robot_demo/artifacts/camera_calibration_20261216/</code>。完整 JSON/YAML 保留原始精度；下文的表格是便于阅读的舍入值。</p>
+<h2>2. 已读到的内参</h2>
+<p>相机内参矩阵为 <code>K = [[fx,0,cx],[0,fy,cy],[0,0,1]]</code>，四个数的单位为像素。ROS <code>CameraInfo.k</code> 对应原始图像；<code>p</code> 的左 3×3 对应校正后的图像，两者可能不同。畸变模型及系数必须与实际使用的图像处理阶段匹配。<a href="https://github.com/ros2/common_interfaces/blob/jazzy/sensor_msgs/msg/CameraInfo.msg">ROS CameraInfo 定义</a></p>
+<table>
+<thead>
+<tr>
+<th>相机 / 流</th>
+<th>分辨率</th>
+<th style="text-align: right;">fx</th>
+<th style="text-align: right;">fy</th>
+<th style="text-align: right;">cx</th>
+<th style="text-align: right;">cy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>头部 / 彩色</td>
+<td>1280×720</td>
+<td style="text-align: right;">606.447510</td>
+<td style="text-align: right;">606.534912</td>
+<td style="text-align: right;">644.689148</td>
+<td style="text-align: right;">359.323151</td>
+</tr>
+<tr>
+<td>头部 / 深度</td>
+<td>848×480</td>
+<td style="text-align: right;">412.685059</td>
+<td style="text-align: right;">412.685059</td>
+<td style="text-align: right;">420.025024</td>
+<td style="text-align: right;">239.668762</td>
+</tr>
+<tr>
+<td>腕 A · 260322274065 / 彩色</td>
+<td>640×480</td>
+<td style="text-align: right;">394.564301</td>
+<td style="text-align: right;">394.180542</td>
+<td style="text-align: right;">317.593506</td>
+<td style="text-align: right;">233.241135</td>
+</tr>
+<tr>
+<td>腕 A · 260322274065 / 深度</td>
+<td>640×480</td>
+<td style="text-align: right;">388.070679</td>
+<td style="text-align: right;">388.070679</td>
+<td style="text-align: right;">320.403290</td>
+<td style="text-align: right;">234.878281</td>
+</tr>
+<tr>
+<td>腕 B · 260322276369 / 彩色</td>
+<td>640×480</td>
+<td style="text-align: right;">394.513062</td>
+<td style="text-align: right;">394.077057</td>
+<td style="text-align: right;">325.858917</td>
+<td style="text-align: right;">236.586121</td>
+</tr>
+<tr>
+<td>腕 B · 260322276369 / 深度</td>
+<td>640×480</td>
+<td style="text-align: right;">395.858246</td>
+<td style="text-align: right;">395.858246</td>
+<td style="text-align: right;">326.943909</td>
+<td style="text-align: right;">242.352631</td>
+</tr>
+</tbody>
+</table>
+<p>对应话题：</p>
+<pre><code class="language-text">/camera/head/color/camera_info
+/camera/head/depth/camera_info
+/camera/d405_260322274065/color/camera_info
+/camera/d405_260322274065/depth/camera_info
+/camera/d405_260322276369/color/camera_info
+/camera/d405_260322276369/depth/camera_info
+</code></pre>
+<p>彩色畸变系数：</p>
+<ul>
+<li>
+<p><strong>头部</strong>：<code>-0.02930216864, 0.03407461941, 0.00028126908, 0.0002077411045, -0.01208391879, 0, 0, 0</code>。</p>
+</li>
+<li>
+<p><strong>腕 A · 260322274065</strong>：<code>-0.05467937142, 0.05892489851, 0.0004334457626, 0.0002655131684, -0.01997791603</code>。</p>
+</li>
+<li>
+<p><strong>腕 B · 260322276369</strong>：<code>-0.05500059575, 0.05884692445, 0.0008889602614, 6.383742584e-05, -0.02002212405</code>。</p>
+</li>
+</ul>
+<p>需特别注意：</p>
+<ol>
+<li>头部发布的 <code>distortion_model</code> 是 <code>plumb_bob</code>，但 D 有 8 项，后三项为零；两台 D405 彩色 D 各有 5 项。导出文件忠实保留原消息。若下游只接受 plumb_bob 的 5 项格式，应确认后三项确为零，再在应用副本中规范化为前 5 项，保留原始文件。</li>
+<li>三路深度的 D 均为零。这不能单独证明深度没有出厂校正或不需要精度验证；D405 当前话题为 <code>depth/image_rect_raw</code>。对已校正深度再做一次原始彩色畸变校正会造成错误。</li>
+<li>两台 D405 使用同型号，但 fx、cx、cy 和畸变不同，不能共用一份内参。更换分辨率、裁剪、旋转或镜像后需核对对应内参。</li>
+<li>头部网页 JPEG 会缩放到最大宽度 960，而原始彩色宽度为 1280。不要拿网页截图配原始 K 做标定。单纯等比例缩放时 fx、fy、cx、cy 随缩放比例变化；裁剪和重新校正还会改变主点或新相机矩阵。实际标定直接读取原始 ROS 图像。</li>
+</ol>
+<p>Orbbec 官方说明 Gemini 330 系列原始彩色含畸变、深度流处理情况不同，因此彩色和深度不能混用去畸变参数。<a href="https://github.com/orbbec/OrbbecSDK_v2/blob/main/docs/tutorial/orbbec_camera_distortion.md">Orbbec 畸变说明</a></p>
+<h2>3. 已有外参：分别能解决什么问题</h2>
+<h3>3.1 相机内部深度与彩色的变换</h3>
+<p>头部 <code>/tf_static</code> 读到 4 条边：</p>
+<pre><code class="language-text">head_link → head_depth_frame → head_depth_optical_frame
+                         └→ head_color_frame → head_color_optical_frame
+</code></pre>
+<p>其中 <code>head_depth_frame → head_color_frame</code> 的平移约为 <code>[-0.0001702044, -0.0237966404, 0.0000447519] m</code>，四元数按 x/y/z/w 为 <code>[0.0010535070, 0.0005471450, -0.0008659043, 0.9999989271]</code>。这是相机驱动坐标系间的变换，不能直接当作机器人基座到彩色光心的外参。完整 TF 在 <code>inventory.json</code> 中。</p>
+<p>两台 D405 的 <code>publish_tf=false</code>、<code>align_depth.enable=false</code>。虽然能发现 <code>/extrinsics/depth_to_color</code> 话题名，本次未收到该话题的实际数据；随后通过只读 librealsense profile 查询成功取得了出厂深度光学系到彩色光学系的旋转、平移，保存为 <code>realsense_extrinsics.json</code>。其方向定义为：</p>
+<pre><code class="language-text">p_color = R_color_from_depth × p_depth + t_color_from_depth
+</code></pre>
+<p><code>R_row_major</code> 为 3×3 行优先数组，平移单位为米。SDK 原始 rotation 数组为列优先，导出程序已转换，避免误转置。RealSense SDK 的外参和深度单位语义应按官方定义核对。<a href="https://github.com/realsenseai/librealsense/blob/master/include/librealsense2/h/rs_sensor.h">RealSense SDK 定义</a></p>
+<p>这些参数用于同一台 RGB-D 相机内部的深度与彩色关联。两台腕相机当前深度未对齐彩色，因此不能直接使用彩色像素 <code>(u,v)</code> 到深度图同一像素读取距离。应先用深度内参反投影，再用该外参变换到彩色系投影，或另行启用并验证正确的对齐输出。</p>
+<h3>3.2 URDF 中的机械安装初值</h3>
+<p>URDF <code>/opt/inex/config/robot/huaqin_20260924/urdf/huaqin_20260924.urdf</code> 包含以下固定关节：</p>
+<table>
+<thead>
+<tr>
+<th>固定安装</th>
+<th>父/子 link</th>
+<th>xyz（m）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>L_arm_camera_joint</code></td>
+<td>左臂 <code>...link7</code> → <code>L_arm_camera_Link</code></td>
+<td><code>[0.00840444, 0.08730909, 0.25132050]</code></td>
+</tr>
+<tr>
+<td><code>R_arm_camera_joint</code></td>
+<td>右臂 <code>...link7</code> → <code>R_arm_camera_Link</code></td>
+<td><code>[0.00840444, -0.08730909, 0.25132050]</code></td>
+</tr>
+</tbody>
+</table>
+<p>左、右 rpy（rad）分别约为 <code>[π, 0.08726646, -0.43633231]</code> 和 <code>[π, 0.08726646, 0.43633231]</code>。这些是模型中的机械安装关系，尚未证实对应 D405 的 SDK 光学中心，也没有绑定实物相机序列号，适合作为初值和合理性检查，不能直接宣称已完成手眼标定。</p>
+<p>模型的头部末端叫 <strong><code>Head_link</code></strong>，相机驱动的根帧叫 <strong><code>head_link</code></strong>，大小写不同且目前没有观测到连接它们的 TF。<code>chest_camera_Link</code> 也不能未经核对就当作头部相机。当前 TF 采样只看到头部相机内部 4 条边，没有完整的机器人基座到三台相机光学系链路。</p>
+<h3>3.3 真正需要补齐的参数</h3>
+<table>
+<thead>
+<tr>
+<th>要做的任务</th>
+<th>需要的参数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仅校正彩色图像</td>
+<td>当前分辨率下的彩色 K、D</td>
+</tr>
+<tr>
+<td>从深度生成相机系点云</td>
+<td>深度 K、深度单位/尺度、正确的校正模型</td>
+</tr>
+<tr>
+<td>彩色检测结合深度测距</td>
+<td>上述参数，加同一相机深度→彩色外参和同步关系</td>
+</tr>
+<tr>
+<td>腕相机引导抓取</td>
+<td>另需相机光学系→对应法兰/工具系的手眼外参</td>
+</tr>
+<tr>
+<td>头部相机定位到机器人坐标</td>
+<td>另需头部末端→相机光学系的固定安装外参，以及随腰/头姿态更新的机器人 FK</td>
+</tr>
+<tr>
+<td>多相机融合</td>
+<td>各相机到同一参考系的完整链路、时间戳和各姿态下的机器人变换</td>
+</tr>
+</tbody>
+</table>
+<p>本次找到了前几项的参数基础，没有完成新的精度校验，也未求得后两项的实测安装外参。</p>
+<h2>4. 标定前准备</h2>
+<p>建议先验证出厂内参，再做安装外参；只有内参验证不满足任务需求时才重新估计。相机标定不需要调用 <code>/inex/calibrate_zero</code> 或修改机械零点，那是不同的标定工作。</p>
+<ol>
+<li>确认 A/B 对应左右腕，给相机和线缆标注序列号，记录固件、分辨率、帧率、图像话题及 <code>frame_id</code>。</li>
+<li>固定相机安装、工具、线缆和任务载荷，检查支架无松动。安装或工具坐标改变后，对应外参需重新验证。</li>
+<li>准备平整、刚性的棋盘格或 ChArUco 板，实测尺寸并记录单位为米。棋盘 <code>--size</code> 指内角点数量，不是格子数。头部可先考虑 9×6 内角点、25 mm 方格；腕相机近距离可用更小的板，例如 10 mm 方格。它们是准备示例，必须以实际板尺寸和可视范围替换。</li>
+<li>使用均匀照明、清晰且无运动模糊的原始图像。标定时保持输出分辨率和预处理固定，覆盖实际任务距离。</li>
+<li>采用“移动到位—等待稳定—采样”。手动点动只是改变姿态，不保证时间同步。记录图像采集时间对应的反馈关节，不能把动作目标值当实际位姿。</li>
+<li>保持底盘相对标定板不动；若底盘移动，需要外部定位或新的基座到世界变换。单纯关节 FK 不包含机器人在房间中的移动。</li>
+</ol>
+<h2>5. 内参验证与重新标定</h2>
+<h3>5.1 推荐先验证已有参数</h3>
+<p>三台彩色相机分别采集建议 30～50 张清晰图像，覆盖画面中心、四边、角落、不同距离和倾角。数量是本项目的采集建议，质量和几何覆盖比重复拍摄重要。留出约 20% 图像不参与拟合，用于独立验证；使用已知 K、D 求板姿态并检查重投影、直线和尺寸表现。</p>
+<p>如需重新估计，可以采用 ROS <code>camera_calibration</code> 或 OpenCV 棋盘/ChArUco 流程。ROS 官方工具可在没有 <code>set_camera_info</code> 服务时使用 <code>--no-service-check</code>，保存结果后离线验证。<a href="https://github.com/ros-perception/image_pipeline/blob/jazzy/camera_calibration/doc/tutorial_mono.rst">ROS Jazzy 单目标定教程</a></p>
+<p>在有显示桌面和 ROS 图像访问能力的电脑，或机器人图形终端中运行；普通无图形 SSH 终端不能直接显示校准窗口。先检查 <code>ros2 pkg prefix camera_calibration</code>；未安装时，可在对应 ROS Jazzy 环境安装 <code>ros-jazzy-camera-calibration</code>。下面命令是后续执行模板，本次没有启动标定或安装到机器人：</p>
+<pre><code class="language-bash"># 示例板：9×6 内角点、实测方格 0.025 m。替换为真实板参数。
+ros2 run camera_calibration cameracalibrator \
+  --size 9x6 --square 0.025 --no-service-check \
+  --ros-args -r image:=/camera/head/color/image_raw
+</code></pre>
+<p>腕相机替换图像话题，并替换为实际使用的标定板参数，例如实测 0.010 m 方格：</p>
+<pre><code class="language-bash">ros2 run camera_calibration cameracalibrator \
+  --size 9x6 --square 0.010 --no-service-check \
+  --ros-args -r image:=/camera/d405_260322274065/color/image_raw
+</code></pre>
+<p>另一台使用 <code>d405_260322276369</code>。完成后选择 <strong>SAVE</strong> 保存；在精度和兼容性验证前，不执行 COMMIT、不写设备 EEPROM、不覆盖本次备份。安装相机信息 YAML 只改变应用读取的参数，并不等同于重做深度相机内部立体校正。</p>
+<h3>5.2 深度参数另做验证</h3>
+<p>彩色棋盘标定只确定彩色投影关系，不能单独校准双目基线、深度尺度或深度偏差。应在任务距离放置已知距离的平面和尺寸物，统计深度偏差、噪声、缺失率及边缘错位；深度 16UC1 的数值必须按驱动/SDK 尺度转换，不能只凭编码名称猜单位。</p>
+<p>若深度误差明显，先排查距离、光照、表面反光、对齐、尺度和温度/稳定时间，再评估厂家支持该型号的深度标定流程。不要把 D500 的 triggered calibration 示例直接套到 D405，也不要为相机标定改机器人编码器零点。</p>
+<h2>6. 腕相机手眼外参：左右分别标定</h2>
+<h3>6.1 坐标约定</h3>
+<p>本文用 <code>T_A_B</code> 表示把 B 系点变换到 A 系：<code>p_A = T_A_B × p_B</code>。平移统一为米。设 B 为机器人 <code>base_link</code>，G 为选定且固定的法兰参考，C 为该相机彩色光学系，T 为标定板。</p>
+<p>推荐 G 使用模型定义的 <code>AR10-10_08L-W4C1C15_flan_link</code> 或右臂对应帧。URDF 相机安装初值的父帧是 <code>link7</code>，不是 <code>flan_link</code>，使用前必须通过 URDF 中固定关系换算。若采用 TCP 作为 G，应确认并固定工具偏置，后续不能混用法兰和 TCP 位姿。</p>
+<p>将标定板固定在不动的桌面/支架上，腕相机随手臂移动，求固定的 <code>X = T_G_C</code>。每组数据满足：</p>
+<pre><code class="language-text">T_B_G(i) × X × T_C_T(i) = T_B_T（固定）
+</code></pre>
+<h3>6.2 采集数据</h3>
+<ol>
+<li>左右腕分开采集、分开求解。一次只控制一个分区，先用低速小步确认移动方向与板的视野。</li>
+<li>建议每侧取得 20～30 组有效静止姿态。改变位置和绕至少两个不同轴的朝向，避免所有姿态只有平移或只有同一轴旋转；每一姿态都要看清标定板。</li>
+<li>每组保存原始 PNG、<code>CameraInfo</code>、序列号、图像采集时间、实际关节反馈及相同时间参考的 <code>T_B_G</code>。记录模型与工具配置版本。</li>
+<li>由板角点和 K、D 求 <code>T_C_T</code>，确认正深度、板法线及图案方向一致，检查单帧重投影异常，排除模糊或错误识别帧。</li>
+<li>关节采样应含建立该 FK 所需的上游躯干关节。若采集中移动腰部，B 到手臂根部的变换也必须更新；不能只用 7 个臂关节计算全身基座位姿。</li>
+</ol>
+<p><code>/inex/calc_fk</code> 是只读计算接口，<code>part=1/2</code> 表示左右臂，<code>frame_mode=0</code> 为全身基座、1 为臂基座，关节输入为 rad，返回 pose 顺序为 <strong>x,y,z,qw,qx,qy,qz</strong>。它返回的是调用时的反馈，不自带图像采集时刻的历史插值。静止采集可核对其结果；严格同步数据应由图像时间戳对应的关节样本计算 FK，并确认服务的末端帧与所选 G 相同。</p>
+<p>ROS <code>/inex/tcp_pose</code> 的 <code>geometry_msgs/Pose</code> 四元数字段为 x/y/z/w，不能直接按同样数组顺序解释。ROS 光学系为 x 向右、y 向下、z 向前，也不能与机械 link 的轴向混用。</p>
+<h3>6.3 求解与交叉验证</h3>
+<p>OpenCV <code>calibrateHandEye</code> 的机器人输入是 <code>T_B_G</code>，视觉输入是 <code>T_C_T</code>，输出是 <code>T_G_C</code>。不要因为函数名中的 “2” 随意取逆。<a href="https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html">OpenCV 手眼接口</a></p>
+<pre><code class="language-python"># 已准备好的同序样本：B_T_G 与 C_T_T，均为 4×4，平移单位 m。
+R, t = cv2.calibrateHandEye(
+    [T[:3, :3] for T in B_T_G],
+    [T[:3, 3].reshape(3, 1) for T in B_T_G],
+    [T[:3, :3] for T in C_T_T],
+    [T[:3, 3].reshape(3, 1) for T in C_T_T],
+    method=cv2.CALIB_HAND_EYE_PARK,
+)
+# 输出 R、t 组成 G_T_C；这是计算模板，不是本次测得的结果。
+</code></pre>
+<p>在独立留出的姿态上计算 <code>T_B_T(i) = T_B_G(i) × T_G_C × T_C_T(i)</code>；标定板固定时，这些结果应接近同一位姿。可比较 Park、Tsai 等方法，但不能按训练集误差最小就选定结果。还应将独立已知物或非接触工具指示点转换到机器人坐标，评估实际任务空间误差。</p>
+<h2>7. 头部相机安装外参</h2>
+<p>头部相机随着头部和腰部运动，<strong>不能仅标定一次“base_link → 相机”静态矩阵后用于所有姿态</strong>。应求固定的 <code>T_H_C</code>，H 为机器人 <code>Head_link</code>，运行时再计算：</p>
+<pre><code class="language-text">T_B_C(q) = T_B_H(q_躯干, q_头部) × T_H_C
+</code></pre>
+<p>推荐方案：把标定板固定在基座不动时的环境中，改变头部姿态，并记录图像与 <code>T_B_H</code>；采用与腕部同样的固定板手眼关系求 <code>T_H_C</code>。同样需要多轴旋转和独立姿态验证，板应在相机视野内。若适当改变腰部，必须将躯干反馈计入 <code>T_B_H</code>，同时保持底盘不动。</p>
+<p>若已精确测得标定板相对 B 的位姿 <code>T_B_T</code>，也可逐帧计算 <code>T_B_C = T_B_T × inverse(T_C_T)</code>，再求 <code>T_H_C = inverse(T_B_H) × T_B_C</code>，通过多姿态估计及验证。这种方法的精度受标定板基座位姿测量误差影响。</p>
+<p>另一种“头部和腰部锁定、手臂拿板移动”的 eye-to-hand 方案，得到的是该固定头/腰姿态下的相机基座关系；如果没有再换算成头部固定安装关系，改变头/腰姿态后结果不再通用。不能直接把 eye-in-hand 的输入方向套入该方案。</p>
+<h2>8. 推荐的数据采集方式</h2>
+<p>标定期间继续使用当前网页做低速逐次姿态调整，但标定数据从 ROS 原始话题采集。头部 RGB 为 <code>rgb8</code>、1280×720，双腕 RGB 为 <code>rgb8</code>、640×480；保存 PNG 前若用 OpenCV，需要正确处理 RGB/BGR，保留图像方向和尺寸。</p>
+<p>可先录制只读 rosbag，以下为头部加腕 A 的采集模板；<code>wrist_b</code> 需加入对应序列号话题。不同 ROS 发行版上的录包工具和 QoS 应先用短包回放确认实际收到数据。</p>
+<pre><code class="language-bash">ros2 bag record -o calibration_session_001 \
+  /camera/head/color/image_raw /camera/head/color/camera_info \
+  /camera/d405_260322274065/color/image_raw \
+  /camera/d405_260322274065/color/camera_info \
+  /inex/joint_states /inex/system_status /tf /tf_static
+</code></pre>
+<p>若涉及深度和彩色对齐验证，再加入对应 depth 图像、depth CameraInfo 与出厂深度—彩色外参文件。不要将没有实际收到消息的 extrinsics 话题视为已录到参数。</p>
+<p>当前机器人关节消息采用 <code>left_1</code> / <code>right_1</code> / <code>body_1</code> / <code>head_1</code> 等名称，而 URDF 使用不同名称。若建立 <code>robot_state_publisher</code> 或离线 FK，需要按 <code>/opt/inex/config/robot/robot_model.yaml</code> 的分区关节表做明确映射，只使用 22 个有效轴；不能按 26 项数组偏移猜测。<code>joint_name_map.json</code> 已附在参数归档中作为本机映射依据。</p>
+<p>图像、相机信息和关节都要保存各自采集时间。当前头部与腕相机没有证据证明硬件同步；静止采集能降低错时影响，但不能因此声称已完成时间同步标定。若以后边运动边感知，应单独测量相机/关节时间偏差和不同相机之间的同步误差。</p>
+<p>推荐每组静止样本记录：</p>
+<pre><code class="language-text">sample_id, camera_serial, image_file, image_stamp,
+camera_info_file, joint_stamp, measured_joint_names, measured_joint_rad,
+robot_reference_frame, flange_or_head_frame, T_B_G_or_T_B_H,
+board_id, board_geometry_m, tool_configuration, model_sha256,
+settled_flag, corner_quality, reprojection_error
+</code></pre>
+<h2>9. 验证、保存和应用</h2>
+<p>以下是建议的项目初筛标准，不是厂家精度承诺。最终阈值应由抓取/定位任务的毫米级误差预算确定。</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>建议检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内参</td>
+<td>独立图像重投影误差建议先争取中位数 &lt;0.5 px，逐帧异常 &gt;1 px 时检查角点、模糊和板质量；同时检查画面边缘、直线和已知尺寸</td>
+</tr>
+<tr>
+<td>手眼</td>
+<td>留出姿态下固定板的基座位姿分散度；结合独立物体的实际毫米误差，不能只看拟合集残差</td>
+</tr>
+<tr>
+<td>深度</td>
+<td>实际工作距离下的尺度、偏差、噪声和无效比例；分别验证中心、边缘和不同距离</td>
+</tr>
+<tr>
+<td>多姿态</td>
+<td>头部、腰部和手臂改变姿态后仍满足误差预算；固定基座到相机矩阵不能掩盖活动关节</td>
+</tr>
+<tr>
+<td>重复性</td>
+<td>多轮重新采样求解，比较安装变换差异；机械松动或工具变动后复验</td>
+</tr>
+</tbody>
+</table>
+<p>每台相机分别保存序列号、分辨率、原始 K/D/R/P、图像类型、机器人模型/工具版本、固定外参的 parent/child、矩阵方向、平移单位、四元数顺序、算法、采样时间、样本数量和独立验证统计。原始出厂参数作为只读基线，新的候选结果另存版本。</p>
+<p>应用 TF 时要避免同一 child 有两个 parent。例如头部已有 <code>head_color_frame → head_color_optical_frame</code>，不能再同时发布 <code>Head_link → head_color_optical_frame</code>。若已求得 <code>T_Head_C</code>，而 SDK 内部链路 <code>T_head_link_C</code> 已知，桥接应为：</p>
+<pre><code class="language-text">T_Head_head_link = T_Head_C × inverse(T_head_link_C)
+</code></pre>
+<p>然后连接机器人 <code>Head_link</code> 到相机 SDK <code>head_link</code>，保留 SDK 自身的内部 TF。双腕若以后启用驱动内部 TF，也应使用各自序列号前缀，并将标定结果换算成机器人法兰到该相机根帧的桥接；不要重复发布 optical child。当前关闭 TF 不妨碍先离线求解，但不能当作已具备完整在线 TF 链。</p>
+<p>本次没有修改相机驱动、原始内参、TF 发布配置、机器人零点或软限位。参数应用应在离线和独立验证通过后进行，并保留可回退版本。</p>
+<h2>10. 文件与后续执行顺序</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inventory.json</code></td>
+<td>6 组 CameraInfo、原始图像头、设备信息、TF、参数、接口及查询失败记录</td>
+</tr>
+<tr>
+<td><code>camera__*.yaml</code></td>
+<td>6 份 ROS 相机信息格式的当前内参备份</td>
+</tr>
+<tr>
+<td><code>realsense_extrinsics.json</code></td>
+<td>两台 D405 完整精度的深度光学系→彩色光学系出厂外参</td>
+</tr>
+<tr>
+<td><code>internal_optical_extrinsics.json</code></td>
+<td>三台相机统一方向的深度光学系→彩色光学系变换；头部由观测 TF 组合推导</td>
+</tr>
+<tr>
+<td><code>realsense_factory_calibration.txt</code></td>
+<td>SDK 枚举的多分辨率内参及内部外参原文</td>
+</tr>
+<tr>
+<td><code>head_device_evidence.txt</code></td>
+<td>Gemini 335Lg 型号、序列号及固件的实际启动日志片段</td>
+</tr>
+<tr>
+<td><code>robot.urdf</code> / <code>robot_model.yaml</code></td>
+<td>本机几何模型与分区/关节/末端配置备份</td>
+</tr>
+<tr>
+<td><code>joint_name_map.json</code></td>
+<td>ROS 有效关节名到本机 URDF 关节名的映射</td>
+</tr>
+<tr>
+<td><code>config_search.json</code></td>
+<td>已搜索目录、排除范围与关键词命中情况</td>
+</tr>
+<tr>
+<td><code>export_camera_calibration.py</code></td>
+<td>ROS 内参与 TF 的只读重复导出工具</td>
+</tr>
+<tr>
+<td><code>read_realsense_factory.cpp</code></td>
+<td>不启动流、不重置设备的 D405 出厂内部外参读取程序</td>
+</tr>
+</tbody>
+</table>
+<p>头部设备信息和部分遗留节点的参数服务本次调用超时；头部型号改由实际启动日志确认。在线 CameraInfo 和头部 TF 正常收到。该超时不影响已读取的矩阵，但不应将未返回的参数当作已确认默认值。</p>
+<p>建议接下来依次完成：<strong>确认左右腕序列号 → 固定任务分辨率与标定板 → 验证三路彩色出厂内参 → 分别标定左右腕手眼 → 标定头部安装外参 → 独立任务空间与深度验证 → 版本化保存并接入 TF。</strong> 本次已完成前期参数调查与备份，后续标定需要实际标定板、尺寸和多姿态图像数据。</p></main></html>

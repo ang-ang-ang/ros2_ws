@@ -1,0 +1,9 @@
+build/*
+install/*
+log/*
+robot_demo/artifacts/*
+*.pyc
+robot_smoke/artifacts/*
+*.zip
+*.log
+robot_smoke/reports/*

@@ -1,0 +1,354 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iNex机器人操作说明_V1.1.2</title><style>body{font:16px/1.8 system-ui,"Noto Sans CJK SC",sans-serif;color:#1c2b39;background:#eef2f5;margin:0}main{box-sizing:border-box;max-width:1120px;margin:32px auto;padding:42px;background:white;border-top:6px solid #156e87}h1,h2,h3{line-height:1.4;color:#12475d}h2{border-bottom:1px solid #dae4e9;padding-bottom:10px;margin-top:36px}table{width:100%;border-collapse:collapse;font-size:14px;table-layout:auto;margin:20px 0}th,td{border:1px solid #ccd9e0;padding:9px;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf2f6;text-align:left}pre{background:#f3f6f8;padding:16px;border-left:3px solid #2d7c95;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 monospace}code{font-family:monospace;overflow-wrap:anywhere}a{color:#086c96}li{margin:7px 0}@media(max-width:650px){main{padding:18px;margin:0}table{font-size:12px}th,td{padding:5px}h1{font-size:26px}}@media print{body{background:white;font-size:10pt}main{margin:0;padding:0;border:0}pre{font-size:8pt}h2,h3{break-after:avoid}tr{break-inside:avoid}}</style><main><h1>iNex 机器人操作说明</h1>
+<p>版本：V1.1.2｜更新：2026-12-16｜适用设备：ms-thor / huaqin_20260924｜控制服务：FastAPI Demo v1.1.2</p>
+<p>本说明用于连接机器人、查看全身状态和三路图像，以及通过网页或终端进行关节点动、腰腿整体抬升。参数以本机实际配置为准；本文中的命令样例只在明确说明时才会产生运动。本文不保存 SSH 密码或 API 密钥。</p>
+<h2>1. 设备与控制范围</h2>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>当前配置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>机器人 SSH</td>
+<td><code>user@192.168.152.119</code>；主机名 <code>ms-thor</code></td>
+</tr>
+<tr>
+<td>当前网络</td>
+<td>无线网卡 <code>wlP1p1s0</code>，地址 <code>192.168.152.119/22</code>；电脑应通过可达该地址的局域网连接</td>
+</tr>
+<tr>
+<td>ROS</td>
+<td>ROS 2 Jazzy，<code>rmw_cyclonedds_cpp</code></td>
+</tr>
+<tr>
+<td>左臂 / 右臂</td>
+<td>各 7 个有效关节，界面分区代码 <code>l</code> / <code>r</code></td>
+</tr>
+<tr>
+<td>头部 / 腰部躯干</td>
+<td>3 / 5 个有效关节，代码 <code>h</code> / <code>b</code></td>
+</tr>
+<tr>
+<td>网页</td>
+<td>22 轴反馈、单轴点动、腰腿整体抬升、三路彩色图像</td>
+</tr>
+<tr>
+<td>终端工具</td>
+<td>另有左右夹爪初始化、开口及力/速度控制入口</td>
+</tr>
+</tbody>
+</table>
+<p>网页目前没有夹爪、笛卡尔末端、ServoJ/ServoL、底盘控制按钮。夹爪及其他接口存在，不等于已经完成实际抓取或全范围运动验收。</p>
+<p>网页上“正常”表示反馈和诊断通过当前软件检查，不代表全部硬件功能已验收。操作前应确认空间允许动作、线缆无牵拉且现场可停止机器人；软件停止按钮不能代替物理急停。</p>
+<h2>2. 连接机器人</h2>
+<h3>2.1 电脑网络与 SSH</h3>
+<p>电脑接入可访问机器人 IP 的局域网。当前 IP 来自无线网络；不要将其他以太网口地址当作本次控制地址，也不要未经网络管理员确认就修改机器人网卡配置。</p>
+<p>在电脑终端执行：</p>
+<pre><code class="language-bash">ping -c 3 192.168.152.119
+ssh user@192.168.152.119
+</code></pre>
+<p>SSH 密码使用现场提供的登录凭据。<code>ping</code> 不通可能是网络或 ICMP 策略问题，可继续用 SSH 连接结果核对。连接后可只读确认设备：</p>
+<pre><code class="language-bash">hostname
+ip -br -4 addr
+</code></pre>
+<h3>2.2 检查机器人端服务</h3>
+<p>以下命令在机器人 SSH 终端执行：</p>
+<pre><code class="language-bash">curl -s http://127.0.0.1:8000/healthz
+systemctl is-active inex.service
+systemctl is-active inex_ros.service
+</code></pre>
+<p>API 应返回 <code>backend: "ros"</code>、<code>robot_ready: true</code>。<code>/healthz</code> 只检查服务和反馈就绪情况，完整健康状态还应看网页或 <code>/api/state</code>。<code>backend: "mock"</code> 表示模拟环境，不能作为真机状态。</p>
+<p>当前 FastAPI 服务已在机器人后台运行，目录为 <code>/home/user/inex_fastapi_demo</code>，默认监听机器人本机 <code>127.0.0.1:8000</code>。不要重复启动第二个实例。</p>
+<p>若 FastAPI 确实没有运行，且原手动/腰腿控制程序已退出，可在机器人执行：</p>
+<pre><code class="language-bash">cd /home/user/inex_fastapi_demo
+bash robot_demo/run_robot.sh
+</code></pre>
+<p>此命令前台运行，保持终端开启。启动不自动上电。首次检查可以增加 <code>--read-only</code>，但只读服务不能控制关节。FastAPI 未配置开机自启；重启机器人后需要检查它是否已经启动。不要为了恢复网页而重复启动整套厂家运行时或相机。</p>
+<h3>2.3 建立电脑到网页的 SSH 隧道</h3>
+<p>在电脑的另一个终端执行，并保持该终端运行：</p>
+<pre><code class="language-bash">cd /home/test/ros2_ws
+bash robot_demo/connect_robot.sh
+</code></pre>
+<p>浏览器打开 <code>http://127.0.0.1:8000/</code>。另开电脑终端查看本地 API 密钥文件：</p>
+<pre><code class="language-bash">cd /home/test/ros2_ws
+cat robot_demo/.api-token-robot
+</code></pre>
+<p>将文件内容填入网页“访问密钥”，点击“连接服务”。API 密钥与 SSH 密码不同；密钥输入框需要完整文件内容。</p>
+<p>连接脚本会从机器人复制现有密钥到电脑，并建立端口转发。若提示 8000 端口已占用，先检查是否已有本项目隧道，直接打开页面验证；不要盲目结束占用进程。关闭隧道会断开控制连接，已接管的会话会因租约失效停止和清理，不能把断网当作正常退出步骤。</p>
+<h2>3. 查看状态和相机</h2>
+<h3>3.1 网页观察模式</h3>
+<p>连接成功后，无需接管或上电，即可查看：</p>
+<ul>
+<li>22 个有效关节的实时角度、上下限和所属分区，角度单位为度。</li>
+<li>控制器反馈状态、反馈时效、当前上电分区、模式、控制权持有人及命令状态。</li>
+<li>头部、腕相机 A、腕相机 B 的彩色图像；腕相机以序列号标识，左右实物映射待现场确认。</li>
+<li>腰部面板的模型躯干高度和抬升进度。</li>
+</ul>
+<p>状态默认约 10 Hz，网页图像转发上限约 8 Hz。它们在同一页面刷新，不构成图像和关节采集时间的严格同步。腰部高度由关节反馈和 URDF 正解计算，参考机器人 <code>base_link</code>，不是外部测得的对地高度。</p>
+<p>原始 <code>/inex/joint_states</code> 数组可能含 26 个位置值，其中有填充项。实际只控制左臂 7、右臂 7、躯干 5、头部 3 轴，不能将 <code>body_6</code> 或 <code>head_4</code>～<code>head_6</code> 当作实体关节。</p>
+<h3>3.2 通过 Python 接收状态与图像</h3>
+<p>以下命令在电脑执行，只读取，不接管、不上电：</p>
+<pre><code class="language-bash">cd /home/test/ros2_ws
+.venv-robot-demo/bin/python -m robot_demo.client.receiver \
+  --url http://127.0.0.1:8000 \
+  --token-file robot_demo/.api-token-robot \
+  --count 30 --full \
+  --save-images robot_demo/captures
+</code></pre>
+<p>结果为 JSON Lines；三路 JPEG 保存为 <code>head.jpg</code>、<code>wrist_a.jpg</code>、<code>wrist_b.jpg</code>。省略 <code>--count 30</code> 可持续接收，Ctrl+C 结束。</p>
+<h3>3.3 API 查询</h3>
+<p>API 文档为 <code>http://127.0.0.1:8000/docs</code>，接口需要与网页相同的密钥。主要接口如下：</p>
+<table>
+<thead>
+<tr>
+<th>接口</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/state</code></td>
+<td>完整状态；核对 <code>backend</code>、<code>ready</code>、<code>healthy</code>、<code>powered_mask</code>、<code>control</code></td>
+</tr>
+<tr>
+<td><code>GET /api/config</code></td>
+<td>关节步长、相机标签及话题、状态频率等配置</td>
+</tr>
+<tr>
+<td><code>WS /ws/state</code></td>
+<td>连续状态推送；Bearer 密钥或网页已认证会话</td>
+</tr>
+<tr>
+<td><code>GET /api/cameras/head/snapshot.jpg</code></td>
+<td>头部 JPEG；其他键为 <code>wrist_a</code>、<code>wrist_b</code></td>
+</tr>
+<tr>
+<td><code>GET /api/cameras/head/stream.mjpg</code></td>
+<td>头部 MJPEG 流；其他相机同理</td>
+</tr>
+<tr>
+<td><code>POST /api/waist/preview</code></td>
+<td>只规划抬升路径，不上电</td>
+</tr>
+<tr>
+<td><code>GET /api/waist/last-report</code></td>
+<td>当前进程中最近一次抬升的反馈报告</td>
+</tr>
+<tr>
+<td><code>GET /api/jobs/{job_id}</code></td>
+<td>控制任务结果；202 响应仅表示任务已建立</td>
+</tr>
+</tbody>
+</table>
+<p>最近报告查询是进程内记录；服务重启后应从机器人 <code>robot_demo/artifacts/lifts/</code> 读取之前持久化的 JSON。</p>
+<p>若需要 ROS 原始状态，在机器人 SSH 终端执行：</p>
+<pre><code class="language-bash">source /opt/ros/jazzy/setup.bash
+source /home/user/workspace/inex_ros/install/setup.bash
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ros2 topic echo /inex/system_status --once
+ros2 topic echo /inex/joint_states --once --qos-reliability best_effort
+ros2 topic echo /diagnostics --once
+</code></pre>
+<p>ROS <code>JointState.position</code> 单位为弧度；网页和本项目手动输入使用度。上电掩码按位表示：左臂 1、右臂 2、躯干 4、头部 8；0 表示全部下电。不要把掩码值与服务的分组编号混用。</p>
+<h2>4. 网页控制全身关节</h2>
+<ol>
+<li>确认后端为 ROS、状态正常、反馈持续更新，所有分区下电，没有其他控制端占用。</li>
+<li>点击“接管控制”。同一时间只有一个控制租约，观察页面不等于持有控制权。</li>
+<li>设置点动步长，范围 <strong>1～10°/次</strong>；首次调整使用 1°。关节点动速度范围 0.1～5%，默认 1%。</li>
+<li>在需要调整的分区点击“上电”。一次只接管一个分区。</li>
+<li>在对应关节行点击 <code>−</code> 或 <code>＋</code>，从当前反馈角度减去或加上所选步长；正方向由模型定义，不一定对应视觉中的抬起或外展。</li>
+<li>等待该动作真正完成后再点下一次。命令不排队，忙碌时的新动作会被拒绝。</li>
+<li>换分区前先下电，再对新分区上电。操作结束先下电，再释放控制。</li>
+</ol>
+<p>上电或运动前会检查当前反馈与软限位。一个分区中有任一有效轴反馈超限，即使选中的另一轴正常，也会拒绝常规上电/点动；不能通过扩大限位或修改零点绕过。</p>
+<p>“停止并下电”会请求停止本服务控制的运动、下电本会话分区并释放控制权。需要再次动作时重新接管。页面退到后台或离开控制页会主动释放控制；控制动作期间应保持页面在前台。网页每秒续约，默认约 5 秒无续约会停止和清理；v1.1.2 同时每 200 ms 续发厂家单点运动心跳。</p>
+<h2>5. 腰腿整体抬升</h2>
+<p>整体抬升通过躯干关节联动提高上身，不能用单独增减 J1 或 J4 代替。J4 主要影响侧倾，J5 主要影响转腰；本功能保持它们的规划角度。</p>
+<ol>
+<li>接管控制，并确保四个分区全部下电。无需手动对躯干上电。</li>
+<li>在“额外抬升量”输入 <strong>1～30 cm</strong>。这是从当前姿态继续升高的增量，默认 5 cm；重复点击执行会继续增加高度。</li>
+<li>设置抬升速度，范围 0.1～2%，默认 1%。</li>
+<li>点击“检查抬升路径”，确认当前姿态下整条请求可执行。任一段超出运动学或软限位条件时，整次请求会拒绝，不执行合法前缀。</li>
+<li>点击“整体抬升”。服务重新读取姿态并规划，自动给躯干上电，每段不超过 5 cm，逐段执行、验证，结束后自动下电。</li>
+<li>观察累计抬升量、等待反馈、稳定性检查和完成记录。到位要求为最大关节误差 ≤0.3°、高度误差 ≤2 mm，并通过 0.4 秒稳定窗口；未通过则取消剩余段并清理。</li>
+</ol>
+<p>1～30 cm 是输入范围，不保证任意姿态都有 30 cm 剩余行程。当前网页只提供向上抬升，不提供整体下降。最低收拢停靠姿态可能有 J1～J3 在普通软限位外，网页不会自动恢复；需使用已确认停靠姿态的专门恢复流程。不要把普通超限状态一律判为停靠姿态。</p>
+<p>2026-12-16 的服务记录中，v1.1.2 已有一次使用方执行的额外 5 cm 成功结果：反馈模型升高 <strong>5.001353 cm</strong>，最大关节误差 <strong>0.004100°</strong>。这是该次低速动作的记录，不能代替全行程、满载或外部精度验证；本次编写说明只读检查了记录，没有另发动作。</p>
+<h2>6. 终端手动控制与夹爪</h2>
+<p>网页服务和终端控制器共用进程锁。使用可写终端控制前，应在网页停止并下电、释放控制，核对后台 PID 确实属于本 Demo 后结束该服务，再启动终端工具；不能同时运行两个控制器。</p>
+<p>机器人端查看 PID 和命令：</p>
+<pre><code class="language-bash">ps -fp &quot;$(cat /tmp/inex_fastapi_demo.pid)&quot;
+</code></pre>
+<p>只有核对为本 Demo 后，才执行：</p>
+<pre><code class="language-bash">kill -TERM &quot;$(cat /tmp/inex_fastapi_demo.pid)&quot;
+</code></pre>
+<p>等待服务退出后，在电脑执行：</p>
+<pre><code class="language-bash">cd /home/test/ros2_ws
+bash robot_smoke/manual_control.sh --speed 0.01 --max-step-deg 1
+</code></pre>
+<p>菜单命令如下；输入相对/绝对角度或夹爪命令会产生实机动作：</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>l</code> / <code>r</code> / <code>h</code> / <code>b</code></td>
+<td>选择左臂、右臂、头部、腰部躯干</td>
+</tr>
+<tr>
+<td><code>j 7</code></td>
+<td>选择第 7 轴，实际轴号不能超过该分区有效轴数</td>
+</tr>
+<tr>
+<td><code>show</code> / <code>status</code></td>
+<td>显示当前分区 / 全部分区的角度、限位和状态</td>
+</tr>
+<tr>
+<td><code>on</code> / <code>off</code></td>
+<td>选中关节分区上电 / 本会话分区下电</td>
+</tr>
+<tr>
+<td><code>+1</code> / <code>-0.5</code></td>
+<td>当前关节相对增加 1° / 减少 0.5°</td>
+</tr>
+<tr>
+<td><code>=20</code> / <code>=-20</code></td>
+<td>指定绝对角度，仍受单次变化上限和软限位约束</td>
+</tr>
+<tr>
+<td><code>speed 0.01</code></td>
+<td>速度比例 1%，终端输入比例而不是百分数</td>
+</tr>
+<tr>
+<td><code>gl</code> / <code>gr</code></td>
+<td>选择左 / 右夹爪</td>
+</tr>
+<tr>
+<td><code>init</code></td>
+<td>初始化所选夹爪，可能引起开合；不是纯状态读取</td>
+</tr>
+<tr>
+<td><code>force 20 10</code></td>
+<td>夹爪力比例 20%、速度比例 10%</td>
+</tr>
+<tr>
+<td><code>open 80</code></td>
+<td>夹爪开口百分比；0 闭合、100 张开，并非毫米</td>
+</tr>
+<tr>
+<td><code>stop</code></td>
+<td>请求停止关节运动；不保证停止夹爪</td>
+</tr>
+<tr>
+<td><code>q</code> / Ctrl+C</td>
+<td>停止、清理本会话关节上电并退出</td>
+</tr>
+</tbody>
+</table>
+<p>夹爪接口为异步下发，最近状态可能是驱动缓存，不能仅凭发送成功判断已经完成抓取。当前没有经验证的独立夹爪停止闭环。本说明不将夹爪入口视为已完成硬件验收。</p>
+<p>原终端腰腿工具默认只规划，单次上限为 10 cm，与网页的 30 cm 上限不同：</p>
+<pre><code class="language-bash"># 电脑执行：仅规划，不上电。
+cd /home/test/ros2_ws
+bash robot_smoke/waist_control.sh --height-cm 5
+</code></pre>
+<p>增加 <code>--execute</code> 会实际运动。<code>--parked-recovery</code> 仅适用于现场明确确认、匹配已存停靠参考的专门恢复，不能当作一般超限修复开关。</p>
+<p>退出终端工具后，按第 2 节重新启动 FastAPI。仅关闭浏览器不会结束机器人端进程锁。</p>
+<h2>7. 常见问题</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSH 无法连接</td>
+<td>核对机器人电源、网络、IP 是否变动；本次地址来自无线网卡</td>
+</tr>
+<tr>
+<td>网页打不开</td>
+<td>核对 SSH 隧道和机器人 <code>/healthz</code>；确认 FastAPI 已运行且没有重复实例</td>
+</tr>
+<tr>
+<td>401 / 密钥错误</td>
+<td>使用 <code>.api-token-robot</code> 中的 API 密钥；不要输入 SSH 密码</td>
+</tr>
+<tr>
+<td>控制权被占用 / 409</td>
+<td>由当前持有人停止并释放；检查是否还有其他网页、Python client 或终端控制器</td>
+</tr>
+<tr>
+<td>状态正常但无法点动</td>
+<td>核对是否接管、所选分区是否上电、是否已有命令、其他轴是否超限</td>
+</tr>
+<tr>
+<td>“反馈超限，禁止动作”</td>
+<td>保存角度、原限位及姿态，核实停靠/零点配置；不修改零点来迁就相机标定</td>
+</tr>
+<tr>
+<td>“缺少单点运动心跳桥接”</td>
+<td>核对 v1.1.2 驱动补丁和 <code>/inex/send_single_point_heartbeat</code>；参见 <code>robot_demo/driver_patch/README.md</code></td>
+</tr>
+<tr>
+<td>到位超时或偏离轨迹</td>
+<td>查看实际角度/高度、最近报告和日志；停止后从新反馈重新规划，不反复重发旧目标</td>
+</tr>
+<tr>
+<td>只有腕相机没有图像</td>
+<td>核对两台 D405 序列号和驱动进程；确认未启动后可在机器人运行 <code>bash /home/user/robot_smoke/start_discovered_cameras.sh</code></td>
+</tr>
+<tr>
+<td>头部无图像</td>
+<td>检查 <code>/camera/head/color/image_raw</code> 和 <code>/home/user/workspace/logs2/head_camera.log</code>，避免重复启动占用同一设备</td>
+</tr>
+</tbody>
+</table>
+<p>旧腕相机 launch 中存在过时序列号和空文件，本项目实际使用序列号命名的 D405 话题；不要仅凭旧文件名中的 left/right 判断实物位置。</p>
+<h2>8. 维护位置与标定入口</h2>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>电脑 <code>/home/test/ros2_ws/robot_demo</code></td>
+<td>网页、FastAPI、Python client、说明文档</td>
+</tr>
+<tr>
+<td>机器人 <code>/home/user/inex_fastapi_demo</code></td>
+<td>已部署服务代码</td>
+</tr>
+<tr>
+<td>机器人 <code>robot_demo/server.log</code></td>
+<td>FastAPI 日志，路径相对已部署目录</td>
+</tr>
+<tr>
+<td>机器人 <code>robot_demo/artifacts/lifts/</code></td>
+<td>抬升 JSON 报告与关节/姿态轨迹</td>
+</tr>
+<tr>
+<td>机器人 <code>/home/user/workspace/inex_ros</code></td>
+<td>现有 ROS 驱动工作区</td>
+</tr>
+<tr>
+<td>机器人 <code>/opt/inex/config/robot/robot_model.yaml</code></td>
+<td>分区、关节名、末端帧与基座配置</td>
+</tr>
+<tr>
+<td>本文同目录《相机参数检查与标定指南》</td>
+<td>三台相机内参、已有外参、采集及标定流程</td>
+</tr>
+</tbody>
+</table>
+<p>相机标定应使用原始 ROS 图像及对应 <code>CameraInfo</code>、采集时间戳和机器人位姿。网页 JPEG 不提供严格同步的位姿；头部网页图像还可能从原始 1280×720 缩放到 960×540，不能直接搭配原始内参进行标定。</p>
+<p>依据：本项目 README、实际服务 v1.1.2、2026-12-16 状态/相机只读采样与抬升持久化报告，以及用户提供的《iNex ROS2 使用手册 V1.1.0》。手册中的示例动作只作为接口资料，不构成本次执行授权。</p></main></html>

@@ -1,0 +1,3 @@
+# Renew the current SDK client single-point tokens only. No new motion.
+---
+int32 code  # 0=sent, 1=no active token, 5=publish failed

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.api-token*
+*.log
+captures/
+calibration_data/
+calibration/bin/

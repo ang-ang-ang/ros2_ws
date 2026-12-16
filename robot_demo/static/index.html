@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>iNex · 机器人控制台</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/lift.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">iN</span><div><strong>iNex <span>机器人控制台</span></strong><small>ROBOT CONTROL / LIVE TELEMETRY</small></div></div>
+    <div class="top-status"><span id="backend" class="tag">连接待建立</span><span id="connection"><i class="dot"></i>离线</span></div>
+  </header>
+  <main>
+    <section id="login-panel" class="login panel">
+      <div><h1>连接机器人服务</h1><p>输入服务启动时生成的 API 访问密钥。连接后先读取状态，再接管控制。</p></div>
+      <form id="login-form"><label for="token">访问密钥</label><div class="input-button"><input id="token" type="password" autocomplete="off" placeholder="API token" required><button class="primary" id="connect-button">连接服务</button></div></form>
+      <p id="login-error" role="alert"></p>
+    </section>
+    <section class="page-heading"><div><p class="eyebrow">WORKSPACE / MANUAL CONTROL</p><h1>全身关节控制</h1><p>实时观察姿态，按设定步长逐次调整关节。</p></div><button id="stop" class="danger" disabled><span>■</span> 停止并下电</button></section>
+    <section class="stats" aria-label="机器人状态">
+      <div class="panel metric"><span>控制器状态</span><strong id="robot-state">等待连接</strong><small id="diagnostic">尚无实时反馈</small></div>
+      <div class="panel metric"><span>关节反馈</span><strong><b id="axis-count">—</b><em>个有效轴</em></strong><small id="freshness">—</small></div>
+      <div class="panel metric"><span>上电分区</span><strong id="powered">全部下电</strong><small id="mode">模式 — / 掩码 —</small></div>
+      <div class="panel metric"><span>控制权</span><strong id="lease-state">观察模式</strong><small id="lease-owner">连接不会自动上电</small></div>
+    </section>
+    <section class="panel toolbar">
+      <div class="lease-buttons"><button id="acquire" class="primary" disabled>接管控制</button><button id="release" disabled>释放控制</button></div>
+      <div class="divider"></div>
+      <label class="setting">点动步长<div><input id="step" type="number" min="1" max="10" step="1" value="1"><span>° / 次</span></div></label>
+      <div class="step-presets"><button data-step="1" class="selected">1°</button><button data-step="2">2°</button><button data-step="5">5°</button><button data-step="10">10°</button></div>
+      <label class="setting">速度比例<div><input id="speed" type="number" min="0.1" max="5" step="0.1" value="1"><span>%</span></div></label>
+      <p id="control-hint" class="toolbar-hint">接管控制 → 选择分区上电 → 点击关节 − / ＋</p>
+    </section>
+    <section class="panel lift-panel">
+      <div class="lift-heading"><div><h2>腰部整体抬升</h2><p>J1～J3 联动，保持躯干姿态。每次从当前高度额外抬升。</p></div><div class="lift-height"><span id="waist-height">—</span><em>cm</em><small>躯干高度 · 基座坐标 / 模型推算</small></div></div>
+      <div class="lift-controls">
+        <label class="setting">额外抬升量<div><input id="lift-cm" type="number" min="1" max="30" step="1" value="5"><span>cm / 次</span></div></label>
+        <div class="lift-presets"><button data-height="1">1 cm</button><button data-height="5" class="selected">5 cm</button><button data-height="10">10 cm</button><button data-height="20">20 cm</button><button data-height="30">30 cm</button></div>
+        <label class="setting">抬升速度<div><input id="lift-speed" type="number" min="0.1" max="2" step="0.1" value="1"><span>%</span></div></label>
+        <div class="lift-actions"><button id="lift-preview" disabled>检查抬升路径</button><button id="lift-execute" class="primary" disabled>↑ 整体抬升</button></div>
+      </div>
+      <div id="lift-status" role="status">先接管控制并保持所有分区下电；执行时自动对躯干上电，完成后下电。</div>
+    </section>
+    <section class="section-title"><h2>实时图像 <span>3 CHANNELS</span></h2><button id="refresh-cameras" class="text-button" disabled>↻ 重新连接图像</button></section>
+    <section id="cameras" class="camera-grid">
+      <article class="camera panel" data-camera="head"><div class="camera-title"><strong>头部相机</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="头部相机实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">HEAD</span></div><small class="camera-topic"></small></article>
+      <article class="camera panel" data-camera="wrist_a"><div class="camera-title"><strong>右腕相机（A）</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="右腕相机（A） 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">RIGHT WRIST · A</span></div><small class="camera-topic"></small></article>
+      <article class="camera panel" data-camera="wrist_b"><div class="camera-title"><strong>左腕相机（B）</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="左腕相机（B） 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">LEFT WRIST · B</span></div><small class="camera-topic"></small></article>
+    </section>
+    <section class="section-title"><h2>关节面板 <span>POSITION / DEGREE</span></h2><span class="muted">单分区控制 · 单次动作完成后继续</span></section>
+    <section id="parts" class="joint-grid"></section>
+    <section class="panel events"><div class="events-heading"><h2>操作记录</h2><span id="event-count">0 条</span></div><ol id="event-log"><li class="muted">等待连接服务</li></ol></section>
+    <footer>iNex FastAPI Demo <span>角度单位 ° · 图像与关节同步显示</span><span>软件停止按钮不能替代现场物理急停。</span></footer>
+  </main>
+  <div id="toast" role="alert" aria-live="polite"></div>
+</body>
+</html>
