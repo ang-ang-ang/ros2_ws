@@ -2,8 +2,8 @@
 # Local entry point. Uploads only these controller files; uses the robot's Jazzy.
 set -euo pipefail
 manual_script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-manual_robot=user@192.168.152.119
-manual_ssh=(-o ControlPath=/tmp/inex-robot-ssh-control -o ControlMaster=auto -o ControlPersist=600 -o ConnectTimeout=8)
+manual_robot=${INEX_SSH_TARGET:-user@192.168.10.10}
+manual_ssh=(-o ControlPath=/tmp/inex-robot-ssh-%C -o ControlMaster=auto -o ControlPersist=600 -o ConnectTimeout=8)
 manual_args=()
 while (($#)); do
     case "$1" in
@@ -20,7 +20,7 @@ while (($#)); do
     esac
 done
 ssh -n "${manual_ssh[@]}" "$manual_robot" 'mkdir -p /home/user/robot_smoke'
-scp -q -o ControlPath=/tmp/inex-robot-ssh-control \
+scp -q -o ControlPath=/tmp/inex-robot-ssh-%C \
     "$manual_script_dir/manual_joint_control.py" "$manual_script_dir/joint_control_core.py" \
     "$manual_robot:/home/user/robot_smoke/"
 # Arguments above are allowlisted switches and validated decimals, then shell quoted.

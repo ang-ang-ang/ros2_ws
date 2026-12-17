@@ -184,7 +184,7 @@ def test_api_auth_origin_no_motion_routes_and_configuration(client):
     assert client.post('/api/control/power-on',json={'part':'l'}).status_code==404
     status=client.get('/api/status').json()
     assert status['board_default']=={'columns':8,'rows':5,'square_mm':100}
-    assert status['hardware_access']=='read_only'
+    assert status['hardware_access']=='read_only_unless_auto_started'
     assert client.post('/api/sessions',json=config(serial_confirmed=False)).status_code==422
 
 

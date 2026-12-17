@@ -12,11 +12,11 @@
 <tbody>
 <tr>
 <td>机器人 SSH</td>
-<td><code>user@192.168.152.119</code>；主机名 <code>ms-thor</code></td>
+<td><code>user@192.168.10.10</code>；主机名 <code>ms-thor</code></td>
 </tr>
 <tr>
 <td>当前网络</td>
-<td>无线网卡 <code>wlP1p1s0</code>，地址 <code>192.168.152.119/22</code>；电脑应通过可达该地址的局域网连接</td>
+<td>网线直连；机器人 <code>192.168.10.10</code>，电脑有线网卡 <code>enp4s0</code> 固定为 <code>192.168.10.20/24</code>，不设默认网关</td>
 </tr>
 <tr>
 <td>ROS</td>
@@ -46,8 +46,8 @@
 <h3>2.1 电脑网络与 SSH</h3>
 <p>电脑接入可访问机器人 IP 的局域网。当前 IP 来自无线网络；不要将其他以太网口地址当作本次控制地址，也不要未经网络管理员确认就修改机器人网卡配置。</p>
 <p>在电脑终端执行：</p>
-<pre><code class="language-bash">ping -c 3 192.168.152.119
-ssh user@192.168.152.119
+<pre><code class="language-bash">ping -c 3 192.168.10.10
+ssh user@192.168.10.10
 </code></pre>
 <p>SSH 密码使用现场提供的登录凭据。<code>ping</code> 不通可能是网络或 ICMP 策略问题，可继续用 SSH 连接结果核对。连接后可只读确认设备：</p>
 <pre><code class="language-bash">hostname

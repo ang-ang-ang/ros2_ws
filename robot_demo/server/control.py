@@ -102,6 +102,10 @@ class Controller:
             raise ControlError(422, f'单次步长不得超过 {self.settings.max_step_deg:g}°')
         if kind == 'lift' and (self.backend.owned is not None or self.backend.snapshot().get('powered_mask', 0)):
             raise ControlError(409, '整体抬升前请先下电所有分区；抬升会自动对躯干上电并在完成后下电')
+        if kind == 'endpoint':
+            try: plan = self.backend.endpoint.validate(arguments['plan_id'])
+            except (ValueError, RuntimeError) as exc: raise ControlError(422,str(exc)) from exc
+            if self.backend.owned != plan['part']: raise ControlError(409,'请先给预览对应的手臂上电')
         job = {'id': str(uuid4()), 'kind': kind, 'arguments': arguments, 'status': 'queued',
                'created_at': time.time(), 'finished_at': None, 'result': None, 'error': None}
         # Bound history; never discard the running command.
@@ -125,6 +129,8 @@ class Controller:
                 job['result'] = await asyncio.to_thread(self.backend.move, args['part'], args['axis'], args['delta'], args['speed'], self.settings.max_step_deg)
             elif kind == 'lift':
                 job['result'] = await asyncio.to_thread(self.backend.lift, args['height'], args['speed'])
+            elif kind == 'endpoint':
+                job['result'] = await asyncio.to_thread(self.backend.move_endpoint,args['plan_id'],args['speed'])
             # A STOP arriving at completion must not be reported as an ordinary success.
             if self.backend.abort.is_set(): raise RuntimeError('命令已中止')
             job['status'] = 'succeeded'
@@ -132,6 +138,8 @@ class Controller:
             job['status'] = 'failed'; job['error'] = str(exc)
             if job['kind'] == 'lift':
                 job['result'] = copy.deepcopy(self.backend.last_lift_report)
+            if job['kind'] == 'endpoint':
+                job['result'] = copy.deepcopy(self.backend.last_endpoint_report)
             self.last_error = str(exc)
             self.backend.abort.set()
             self.lease = None

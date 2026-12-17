@@ -38,6 +38,7 @@ function setConnection(value){
 }
 function clearLease(){lease=null;updateControls();}
 function updateControls(){
+  window.updateSpatialControls?.();
   const fresh=currentFresh(), control=state?.control||{}, locked=pending||control.busy||control.stopping;
   $("stop").disabled=!connected;
   $("acquire").disabled=!fresh||!!lease||control.leased||locked||config?.read_only;
@@ -155,7 +156,7 @@ async function command(kind,body,label){
   pending=true;updateControls();
   try{
     let job=await api(`/api/control/${kind}`,"POST",body);log(`${label}：已接收`);
-    const deadline=Date.now()+(kind==="lift"?6000000:kind==="jog"?900000:45000);
+    const deadline=Date.now()+(kind==="lift"?6000000:kind==="jog"?900000:kind==="endpoint"?180000:45000);
     while(job.status==="queued"||job.status==="running"){
       if(Date.now()>deadline)throw new Error("命令等待超时，请使用停止按钮确认状态");
       await new Promise(resolve=>setTimeout(resolve,150));job=await api(`/api/jobs/${job.id}`);

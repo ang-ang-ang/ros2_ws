@@ -68,6 +68,7 @@ class Engine:
         self.source=source;self.directory=Path(directory);self.directory.mkdir(parents=True,exist_ok=True)
         self.model=model;self.lock=threading.RLock();self.sessions={};self.jobs={}
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='calibration-solve');self.active_job=None
+        self.automation_session=None
         for p in self.directory.glob('*/session.json'):
             try:
                 s=json.loads(p.read_text());Config.model_validate(s['config'])
@@ -118,6 +119,7 @@ class Engine:
                'camera_info':copy.deepcopy(frame.info),'solve_camera_info':intrinsic,'intrinsics_source':provenance,
                'frame_id':frame.frame_id,'topic':frame.topic,'samples':[],'revision':0,'result':None,
                'robot_model_sha256':self.model.sha256 if self.model else None,
+               'kinematics':self.model.metadata() if self.model else None,
                'base_frame':'base_link','mount_frame':self.model.groups[config.mount]['ee_frame'] if self.model and config.mount else ('MOCK_mount' if config.mount else None)}
             if config.mode=='handeye' and self.source.backend=='ros' and not self.model:raise ValueError('机器人模型未加载，不能采集手眼样本')
             (self.directory/ident).mkdir();self.sessions[ident]=s;self._save(s)
@@ -127,8 +129,9 @@ class Engine:
     def _same_camera(a,b):
         return all(a[k]==b[k] for k in ('width','height','distortion_model','k','d','r','p')) and a['header']['frame_id']==b['header']['frame_id']
 
-    def capture(self,ident,request):
+    def capture(self,ident,request,automation=False,frame=None):
         with self.lock:
+            if self.automation_session==ident and not automation:raise ValueError('此会话由自动流程采集，请先停止自动流程')
             s=self._session(ident);revision=s['revision'];config=Config.model_validate(s['config'])
             if s['backend']!=self.source.backend:raise ValueError('会话后端与当前不一致，不能混合真机与模拟数据')
             if config.mode=='handeye' and self.model and s['robot_model_sha256']!=self.model.sha256:
@@ -136,7 +139,9 @@ class Engine:
             if len(s['samples'])>=200:raise ValueError('每会话最多 200 个样本，请新建会话')
             s=copy.deepcopy(s)
         stream='depth' if config.mode=='depth' else 'color'
-        frame=self.source.frame(config.camera,config.board,stream)
+        frame=frame if frame is not None else self.source.frame(config.camera,config.board,stream)
+        from .sources import validate_frame
+        validate_frame(frame)
         if not self._same_camera(s['camera_info'],frame.info):raise ValueError('相机分辨率/内参/光学系已变化，请新建会话')
         entry={'id':uuid4().hex,'created':time.time(),'role':request.role,'reverse':request.reverse,
                'image_stamp':frame.stamp,'frame_sequence':frame.sequence,'camera_info':frame.info,
@@ -185,6 +190,7 @@ class Engine:
 
     def change_sample(self,ident,sample_id,role=None,reverse=None):
         with self.lock:
+            if self.automation_session==ident:raise ValueError('自动流程运行期间不能修改样本')
             s=self._session(ident);sample=next((x for x in s['samples'] if x['id']==sample_id),None)
             if sample is None:raise ValueError('样本不存在')
             if role is not None:
@@ -195,8 +201,9 @@ class Engine:
             s['revision']+=1;self._save(s)
         return self.detail(ident)
 
-    def submit(self,ident,action,method='park'):
+    def submit(self,ident,action,method='park',automation=False):
         with self.lock:
+            if self.automation_session and not automation:raise ValueError('请先等待自动流程结束')
             s=copy.deepcopy(self._session(ident))
             if s['backend']!=self.source.backend:raise ValueError('当前后端与会话不匹配')
             if self.active_job and self.jobs[self.active_job]['status']=='running':raise ValueError('已有求解任务执行中，不排队')
@@ -221,6 +228,7 @@ class Engine:
             result.update(revision=s['revision'],created=time.time(),session_id=s['id'],backend=s['backend'],
                           serial=s['serial'],frame_id=s['frame_id'],base_frame=s['base_frame'],mount_frame=s['mount_frame'],
                           robot_model_sha256=s['robot_model_sha256'],intrinsics_source=s['intrinsics_source'],
+                          kinematics=s.get('kinematics'),derived_from=s.get('derived_from'),
                           hardware_policy='离线候选结果；不会上电、运动、写 EEPROM、修改原内参或发布 TF')
             with self.lock:
                 result['stale']=self._session(s['id'])['revision']!=s['revision']
@@ -273,6 +281,7 @@ class Engine:
             archive.writestr('session.json',json.dumps(s,ensure_ascii=False,indent=2,allow_nan=False))
             for sample in s['samples']:archive.write(self.directory/ident/sample['image_file'],'images/'+sample['image_file'])
             for result in (self.directory/ident).glob('result_*.json'):archive.write(result,'results/'+result.name)
+            for report in (self.directory/ident).glob('automation_*.json'):archive.write(report,'automation/'+report.name)
             r=s.get('result')
             if r and r['kind'] in ('intrinsics_fit','intrinsics_validation'):
                 data={'image_width':r['width'],'image_height':r['height'],'camera_name':s['serial'],
@@ -289,6 +298,7 @@ class Engine:
                       'status':r['status'],'stale':r['stale'],'publish_directly':False,
                       'backend':s['backend'],'serial':s['serial'],'session_id':s['id'],
                       'robot_model_sha256':s['robot_model_sha256'],
+                      'kinematics':s.get('kinematics'),'derived_from':s.get('derived_from'),
                       'note':'需按现有相机内部 TF 换算安装桥接；禁止重复给 optical child 指定父帧'}
                 archive.writestr('candidate_handeye.yaml',yaml.safe_dump(data,sort_keys=False,allow_unicode=True))
             if r and r['kind']=='depth_scale_fit':

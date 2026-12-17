@@ -16,7 +16,7 @@ import httpx
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .core import Board, detect, stationary_joint_sample
+from .core import Board, detect, motion_diversity, stationary_joint_sample
 from .engine import Capture, atomic
 from .sources import CAMERAS
 
@@ -85,9 +85,26 @@ def build_trajectory(state, camera, spec, model=None, measured=None):
         raise ValueError('分区关节反馈/限位无效')
     if np.any(q < lo) or np.any(q > hi):
         raise ValueError('当前分区有超限反馈，禁止自动回限位')
+    selected = np.asarray(spec.axes)-1
+    safe_amplitudes = np.minimum(q[selected]-(lo[selected]+1), (hi[selected]-1)-q[selected])
+    violations = []
+    for axis, available in zip(spec.axes, safe_amplitudes):
+        if spec.amplitude_deg > available:
+            i = axis-1
+            violations.append(
+                f'J{axis} 当前 {q[i]:.3f}°，请求范围 '
+                f'[{q[i]-spec.amplitude_deg:.3f}, {q[i]+spec.amplitude_deg:.3f}]°，'
+                f'保留余量后允许 [{lo[i]+1:.3f}, {hi[i]-1:.3f}]°')
+    if violations:
+        available = max(0., float(np.min(safe_amplitudes)))
+        # Round down so the displayed suggestion cannot exceed the checked bound.
+        suggested = math.floor(available*100)/100
+        advice = (f'请把幅度设为不超过 ±{suggested:.2f}° 后重新生成预览'
+                  if suggested >= 2 else '当前姿态可用幅度不足 2°，请先调整起始姿态后重新预览')
+        raise ValueError('采样幅度触及软限位的 1° 余量：'+'；'.join(violations)+'。'+advice)
     step = min(spec.step_deg, state['control'].get('max_step_deg', 0))
-    if step <= 0:
-        raise ValueError('控制服务没有有效单步上限')
+    if step < .5:
+        raise ValueError('控制服务单步上限小于 0.5°，本自动流程不支持；请核实控制配置')
     rng = np.random.default_rng(20261216)
     pool = []
     for role, count in [('train', spec.training), ('validation', spec.validation)]:
@@ -108,7 +125,7 @@ def build_trajectory(state, camera, spec, model=None, measured=None):
         i = int(np.argmin([np.sum(abs(np.array(p['target_deg'])-current)) for p in pool]))
         selected = pool.pop(i); poses.append(selected); current = np.array(selected['target_deg'])
     if spec.return_to_start: poses.append({'role': None, 'target_deg': q.tolist()})
-    current = q.copy(); previous_pose = q.copy(); steps = []; ranges = []
+    current = q.copy(); steps = []; ranges = []
     baseline = None
     if model:
         if measured is None: raise ValueError('缺少图像时间对应实际关节，无法检查完整 FK')
@@ -132,12 +149,24 @@ def build_trajectory(state, camera, spec, model=None, measured=None):
                     xyz = T[:3, 3].tolist(); ranges.append(xyz)
                 steps.append({'axis': axis, 'delta_deg': delta, 'target_deg': current.tolist(),
                               'pose_index': index, 'mount_xyz_m': xyz})
+                if len(steps)>3000:raise ValueError('预览超过 3000 个单步，请减少采样数量或幅度')
         target['last_step'] = len(steps)-1
         target['index'] = index
-        previous_pose = goal
+    diversity = None
+    if model:
+        samples = []
+        for p in poses:
+            if p['role']!='train': continue
+            positions = dict(measured)
+            for name, value in zip(item['names'], p['target_deg']): positions[name] = math.radians(value)
+            T, _ = model.fk(positions, mount); samples.append({'B_T_G':T.tolist()})
+        diversity = motion_diversity(samples)
+        if spec.action=='handeye' and not diversity['sufficient']:
+            raise ValueError('预览的多轴旋转激励不足，不能做手眼标定；请调整轴组合或幅度后重新预览')
     return {'part': part, 'mount': mount, 'origin_deg': q.tolist(), 'poses': poses, 'steps': steps,
             'effective_step_deg': step, 'command_count': len(steps), 'sample_count': spec.training+spec.validation,
             'mount_bounds_m': {'min': np.min(ranges, axis=0).tolist(), 'max': np.max(ranges, axis=0).tolist()} if ranges else None,
+            'rotation_diversity': diversity,
             'checks': '全分区软限位、逐轴中间目标、完整 FK 位移；未检查环境障碍物或自碰撞，需人工审阅轨迹与工作空间'}
 
 
@@ -217,9 +246,19 @@ class Automation:
         self.plans = {}; self.run = None; self.task = None
         self.browser_secret = None; self.browser_deadline = 0; self.cancelled = asyncio.Event()
         self.start_lock = asyncio.Lock(); self.reason = None
+        records = sorted(engine.directory.glob('*/automation_*.json'),key=lambda p:p.stat().st_mtime)
+        if records:
+            import json
+            try:
+                old = json.loads(records[-1].read_text())
+                if old['status'] not in TERMINAL:
+                    old.update(status='cancelled',finished=time.time(),error='服务重启，中断原自动任务；控制服务租约失效后停止，不恢复运动')
+                    atomic(records[-1],old)
+                self.run = old
+            except (OSError,ValueError,KeyError): pass
 
     @property
-    def running(self): return self.run is not None and self.run['status'] not in TERMINAL
+    def running(self): return bool(self.task and not self.task.done()) or (self.run is not None and self.run['status'] not in TERMINAL)
 
     def status(self):
         return {'running': self.running, 'run': copy.deepcopy(self.run),
@@ -285,13 +324,21 @@ class Automation:
             if self.engine.active_job and self.engine.job(self.engine.active_job)['status'] == 'running': raise ValueError('请先等待当前求解结束')
             state = await self.motion.snapshot(); state_ready(state, self.source.backend, idle=True)
             self._check_positions(state, plan['all_origin_deg'])
-            frame, _, _ = await self.visual(s, plan['initial_corners'])
+            if self.engine.model and plan['model_sha256']!=self.engine.model.sha256:raise ValueError('预览后机器人模型变化，请重新预览')
+            frame, aligned, _ = await self.visual(s, plan['initial_corners'])
+            if not self.engine._same_camera(s['camera_info'],frame.info):raise ValueError('相机参数已变化，请新建会话')
+            if np.sqrt(np.mean(np.sum((aligned-np.array(plan['initial_corners']))**2,axis=1)))>3:
+                raise ValueError('预览后棋盘/相机图像已变化，请固定棋盘后重新预览')
             stationary_joint_sample(self.source.joints(), frame.stamp)
             self.cancelled.clear(); self.reason = None
             self.browser_secret = secrets.token_urlsafe(24); self.browser_deadline = time.monotonic()+6
             self.run = {'id':uuid4().hex, 'session_id':s['id'], 'status':'starting', 'stage':'等待接管',
                         'created':time.time(), 'finished':None, 'plan':copy.deepcopy(plan),
                         'pose_index':0, 'steps_done':0, 'samples_done':0, 'events':[], 'error':None, 'solve_job':None}
+            try:atomic(self.engine.directory/s['id']/('automation_'+self.run['id']+'.json'),self.run)
+            except OSError as exc:
+                self.run=None;self.browser_secret=None
+                raise ValueError('自动流程记录无法保存，未启动运动') from exc
             self.engine.automation_session = s['id']
             self.task = asyncio.create_task(self._execute(copy.deepcopy(s), copy.deepcopy(plan)))
             return {'run':copy.deepcopy(self.run), 'heartbeat_token':self.browser_secret}
@@ -304,7 +351,8 @@ class Automation:
                 raise ValueError('实际姿态偏离已预览轨迹，请重新生成预览')
 
     def heartbeat(self, token):
-        if not self.running or not secrets.compare_digest(token, self.browser_secret or ''): raise ValueError('自动任务心跳无效')
+        if not secrets.compare_digest(token, self.browser_secret or '') or not self.run: raise ValueError('自动任务心跳无效')
+        if not self.running:return self.status()
         if time.monotonic()>self.browser_deadline: raise ValueError('心跳已超时，不能恢复旧任务')
         self.browser_deadline = time.monotonic()+6
         return self.status()
@@ -331,6 +379,17 @@ class Automation:
         while time.monotonic()<deadline:
             self.guard(); await asyncio.sleep(min(.1, max(0,deadline-time.monotonic())))
 
+    async def _wait_positions(self, expected):
+        deadline = time.monotonic()+3
+        while True:
+            self.guard(); state = await self.motion.snapshot(); state_ready(state, self.source.backend)
+            try:
+                self._check_positions(state, expected, .3)
+                return state
+            except ValueError:
+                if time.monotonic()>deadline: raise
+            await asyncio.sleep(.1)
+
     async def _execute(self, session, plan):
         watch = None; acquired = False
         spec = Sweep.model_validate(plan['spec']); trajectory = plan['trajectory']; expected = copy.deepcopy(plan['all_origin_deg'])
@@ -354,11 +413,14 @@ class Automation:
                     actual = state['parts'][part]['degrees'][axis-1]
                     delta = step['target_deg'][axis-1]-actual
                     if abs(delta)>trajectory['effective_step_deg']+.35: raise ValueError('单步实际增量超出预览边界')
+                    delta = float(np.clip(delta,-trajectory['effective_step_deg'],trajectory['effective_step_deg']))
                     if abs(delta)>.03:
                         await self.motion.command('jog', {'part':part,'axis':axis,'delta_deg':delta,'speed_scale':spec.speed_scale}, self.guard)
-                    state = await self.motion.snapshot(); state_ready(state, self.source.backend)
                     expected[part] = step['target_deg']
-                    self._check_positions(state, expected, .3)
+                    measured_state = await self._wait_positions(expected)
+                    actual_deg = measured_state['parts'][part]['degrees']
+                    self.event('单步实际到位',axis=axis,requested_delta_deg=delta,target_deg=step['target_deg'],
+                               measured_deg=actual_deg,maximum_joint_error_deg=max(abs(a-b) for a,b in zip(actual_deg,step['target_deg'])))
                     self.run['steps_done'] = step_index+1; step_index += 1
                     # Every bounded intermediate move must keep the board visible.
                     if self.source.backend == 'ros':
@@ -366,10 +428,18 @@ class Automation:
                         _, previous, _ = await self.visual(session, previous)
                 if returning: continue
                 self.event('等待停稳并采集', pose_index=p['index']+1)
+                ready_since = time.monotonic()
                 await self._pause(spec.settle_seconds)
                 if self.source.backend == 'mock': self.source.advance()
-                frame, aligned, reverse = await self.visual(session, previous)
-                if self.source.backend == 'ros': stationary_joint_sample(self.source.joints(), frame.stamp)
+                frame, aligned, reverse = await self.visual(session, previous if self.source.backend=='ros' else None)
+                if self.source.backend == 'ros':
+                    if frame.received < ready_since: raise ValueError('采样图像早于本次停稳窗口，请检查相机延迟')
+                    joint, _ = stationary_joint_sample(self.source.joints(), frame.stamp)
+                    for key, values in expected.items():
+                        prefix = {'h':'head','r':'right','l':'left','b':'body'}[key]
+                        if max(abs(math.degrees(joint['positions'][prefix+'_'+str(i+1)])-value) for i,value in enumerate(values))>.3:
+                            raise ValueError('图像对应反馈未到本次目标位置，拒绝采样')
+                elif spec.reverse: reverse=True; aligned=aligned[::-1].copy()
                 self.guard()
                 saved = await asyncio.to_thread(self.engine.capture, session['id'], Capture(role=p['role'], reverse=reverse), True, frame)
                 previous = aligned

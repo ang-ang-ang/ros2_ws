@@ -6,6 +6,8 @@
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/lift.css">
   <script defer src="/static/app.js"></script>
+  <link rel="stylesheet" href="/static/spatial.css">
+  <script defer src="/static/spatial.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -48,6 +50,33 @@
       <article class="camera panel" data-camera="head"><div class="camera-title"><strong>头部相机</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="头部相机实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">HEAD</span></div><small class="camera-topic"></small></article>
       <article class="camera panel" data-camera="wrist_a"><div class="camera-title"><strong>右腕相机（A）</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="右腕相机（A） 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">RIGHT WRIST · A</span></div><small class="camera-topic"></small></article>
       <article class="camera panel" data-camera="wrist_b"><div class="camera-title"><strong>左腕相机（B）</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="左腕相机（B） 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">LEFT WRIST · B</span></div><small class="camera-topic"></small></article>
+    </section>
+
+    <section class="section-title"><h2>感知与末端对齐 <span>RGB-D / BASE_LINK / IK</span></h2></section>
+    <section id="spatial" class="panel spatial-panel">
+      <div class="spatial-heading"><div><h2>头部 RGB-D 选点</h2><p>点击 RGB 或配准后的深度图，读取图像采集时刻的基座坐标。单位 mm；base_link 为机器人模型基座。</p></div><button id="sp-live">暂停画面</button></div>
+      <div class="sp-images"><figure><figcaption>RGB · 原始分辨率选点</figcaption><canvas id="sp-rgb" width="1280" height="720" aria-label="点击 RGB 选择三维点"></canvas></figure><figure><figcaption>深度 → RGB 配准 · 黑色为无深度 · 色条 0～3 m</figcaption><canvas id="sp-depth" width="1280" height="720" aria-label="点击配准深度图选择三维点"></canvas></figure></div>
+      <p id="sp-status" role="status">等待头部 RGB-D 与安装外参…</p><label><input id="sp-track" type="checkbox">连续测量选定像素（固定像素，不跟踪物体）</label>
+      <div id="sp-point" class="sp-readout">点击表面内部选点；自动暂停以保留所点图像。</div>
+      <div class="sp-row"><label>参考点 X / Y / Z · base_link mm<div class="sp-triple"><input id="sp-ref-x" type="number" step="0.1" placeholder="X"><input id="sp-ref-y" type="number" step="0.1" placeholder="Y"><input id="sp-ref-z" type="number" step="0.1" placeholder="Z"></div></label><button id="sp-record">记录选点 / 参考误差</button><button id="sp-export">导出测量 JSON</button><span id="sp-measure-status">0 条记录</span></div>
+      <details><summary>选点坐标、同步和外参来源</summary><pre id="sp-point-json">{}</pre></details>
+      <hr>
+      <div class="spatial-heading"><div><h2>夹爪末端参考点 · 感知对比</h2><p>法兰原点是 URDF 的 flan_link 原点，位于 link7 局部 +Z 110.5 mm；指尖表面在模型中另向法兰 +Z 延伸约 172 mm。选取图上标注的同一实体表面点进行比较。</p></div></div>
+      <div class="sp-row"><label>夹爪参考点<select id="gr-reference"><option value="finger_d">夹指 D 远端表面参考点（模型）</option><option value="finger_u">夹指 U 远端表面参考点（模型）</option><option value="midpoint">两参考点中点（虚拟，非深度表面）</option><option value="custom">自定义实物标记点</option></select></label><label>自定义点偏移 · 法兰局部 XYZ mm<div class="sp-triple"><input id="gr-x" type="number" step="0.1" placeholder="实测 X" disabled><input id="gr-y" type="number" step="0.1" placeholder="实测 Y" disabled><input id="gr-z" type="number" step="0.1" placeholder="实测 Z" disabled></div></label><label><input id="gr-overlay" type="checkbox" checked>在 RGB / 深度上显示模型投影 D、U、M</label></div>
+      <p>参考手臂沿用下方左臂 / 右臂选择。D、U 对应模型夹指名称；M 是虚拟中点，不能点击两指间空隙测它的深度。URDF 夹指为 fixed，未补偿实际开口；模型参考点不是已标定 TCP。</p>
+      <p id="gr-visibility" role="status">等待参考点投影…</p><div id="gr-current" class="sp-readout">等待夹爪参考点坐标…</div><div id="gr-snapshot" class="sp-readout">图像选点后显示同一采样时刻的参考坐标。</div>
+      <div class="sp-row"><button id="gr-compare">选点与所选夹爪点比较（同一帧）</button><button id="gr-record">记录本次夹爪对比</button><span id="gr-result" role="status"></span></div>
+      <canvas id="gr-sketch" width="900" height="230" aria-label="夹指模型法兰坐标示意"></canvas>
+      <p>模型投影用于寻找对应位置，不保证该表面可见。若深度、开口或遮挡不匹配，请选同一可见实物标记并填写实测偏移；不要用背景深度对比虚拟中心。模型、零点、开口、深度与外参误差都会进入差值。</p>
+      <hr>
+      <div class="spatial-heading"><div><h2>手臂末端目标与 IK</h2><p id="sp-tool-info">URDF 法兰原点；没有已标定的夹爪 TCP。</p></div><select id="ep-part"><option value="l">左臂</option><option value="r">右臂</option></select></div>
+      <div id="ep-current" class="sp-readout">等待实际末端位姿…</div>
+      <div class="sp-fields"><label>目标模式<select id="ep-mode"><option value="relative">相对位移</option><option value="absolute">绝对位置</option></select></label><label>相对位移参考<select id="ep-frame"><option value="base">基座 XYZ</option><option value="tool">当前工具 XYZ</option></select></label><label>目标 / 位移 XYZ · mm<div class="sp-triple"><input id="ep-x" type="number" value="0" step="1"><input id="ep-y" type="number" value="0" step="1"><input id="ep-z" type="number" value="1" step="1"></div></label><label>法兰到 TCP 平移 · 法兰局部 mm<div class="sp-triple"><input id="ep-tx" type="number" value="0" step="0.1"><input id="ep-ty" type="number" value="0" step="0.1"><input id="ep-tz" type="number" value="0" step="0.1"></div></label></div>
+      <div class="sp-row"><label><input id="ep-orientation" type="checkbox">指定基座下绝对 RPY（默认保持姿态）</label><div class="sp-triple"><input id="ep-roll" type="number" value="0" step="1" aria-label="Roll 度"><input id="ep-pitch" type="number" value="0" step="1" aria-label="Pitch 度"><input id="ep-yaw" type="number" value="0" step="1" aria-label="Yaw 度"></div><label>末端速度 %<input id="ep-speed" type="number" min="0.1" max="2" step="0.1" value="1"></label></div>
+      <div class="sp-row"><button id="ep-fill-current">填入当前绝对位姿</button><label>选点目标偏移 · 基座 XYZ mm<div class="sp-triple"><input id="ep-ox" type="number" value="0" step="1"><input id="ep-oy" type="number" value="0" step="1"><input id="ep-oz" type="number" value="50" step="1"></div></label><button id="ep-use-point">将选点填入绝对目标</button><button id="ep-compare">比较选点与控制 TCP（同一帧）</button></div>
+      <div class="sp-row"><button id="ep-ik-only">只算 IK（不执行）</button><button id="ep-preview" class="primary">检查 IK / 预览（不运动）</button><label><input id="ep-confirm" type="checkbox">已审阅关节目标、路径与现场空间</label><button id="ep-execute" class="primary" disabled>执行已预览目标</button></div>
+      <p>单次 TCP 位移 ≤100 mm、姿态变化 ≤10°、各关节变化 ≤10°。执行采用关节 PTP，TCP 路径非直线；图中路径是关节线性插值的 FK 示意，实际控制器轨迹可能不同。未提供环境或自碰撞检测。执行前需接管并给对应手臂上电；头部、腰部及另一手臂保持当前姿态。</p>
+      <p id="ep-status" role="status">先预览；目标、TCP 或机器人姿态变化后需重新预览。预览 45 秒过期。</p><div id="ep-plan-summary"></div><canvas id="ep-path" width="900" height="240" aria-label="TCP 路径基座 XY 和 XZ 投影"></canvas><details><summary>IK 关节目标与路径 JSON</summary><pre id="ep-plan-json">{}</pre></details>
     </section>
     <section class="section-title"><h2>关节面板 <span>POSITION / DEGREE</span></h2><span class="muted">单分区控制 · 单次动作完成后继续</span></section>
     <section id="parts" class="joint-grid"></section>

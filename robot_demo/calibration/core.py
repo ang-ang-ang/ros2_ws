@@ -3,6 +3,7 @@ from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
 import math
+import json
 import xml.etree.ElementTree as ET
 
 import cv2
@@ -79,14 +80,32 @@ def pose(board, corners, k, d):
 
 class RobotModel:
     """Full URDF FK including body and fixed flange joints; no live FK service."""
-    def __init__(self, urdf, groups):
-        self.path=Path(urdf);self.sha256=sha256(self.path.read_bytes()).hexdigest()
+    def __init__(self, urdf, groups, joint_profile=None):
+        self.path=Path(urdf);self.urdf_sha256=sha256(self.path.read_bytes()).hexdigest()
         root=ET.fromstring(self.path.read_bytes());self.joints={j.find('child').get('link'):j for j in root.findall('joint')}
         self.groups=groups;self.mapping={}
         for key,prefix in [('body','body'),('head','head'),('left','left'),('right','right')]:
             g=groups[key]
             for i,name in enumerate(g['joints']):self.mapping[f'{prefix}_{i+1}']=name
         self.base='base_link'
+        self.joint_signs={};self.profile_id=None;self.sha256=self.urdf_sha256
+        if joint_profile is not None:
+            if joint_profile.get('urdf_sha256')!=self.urdf_sha256:
+                raise ValueError('标定关节映射与 URDF 校验值不一致，拒绝加载')
+            signs=joint_profile.get('joint_signs');ident=joint_profile.get('id')
+            names={j.get('name') for j in self.joints.values() if j.get('type')!='fixed'}
+            if (not isinstance(ident,str) or not ident or not isinstance(signs,dict) or not signs
+                or any(k not in names or type(v) is not int or v not in (-1,1) for k,v in signs.items())):
+                raise ValueError('标定关节映射必须包含有效版本和 URDF 关节的 ±1 符号')
+            self.profile_id=ident;self.joint_signs=dict(signs)
+            self.sha256=sha256(json.dumps({'urdf_sha256':self.urdf_sha256,'groups':groups,
+                'profile_id':ident,'joint_signs':self.joint_signs},sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+    def metadata(self):
+        return {'urdf_sha256':self.urdf_sha256,'model_sha256':self.sha256,
+                'profile_id':self.profile_id,'joint_signs':dict(self.joint_signs),
+                'convention':'q_urdf = joint_sign * q_feedback_rad; unlisted joints use +1',
+                'scope':'calibration_fk_only'}
 
     def fk(self, positions, mount):
         q={self.mapping.get(k,k):float(v) for k,v in positions.items()}
@@ -103,7 +122,7 @@ class RobotModel:
             if typ=='fixed':continue
             if j.find('mimic') is not None:raise ValueError('本采集器不支持 mimic 关节')
             if name not in q or not math.isfinite(q[name]):raise ValueError('缺少有效反馈关节 '+name)
-            value=q[name];required.append(name)
+            value=q[name]*self.joint_signs.get(name,1);required.append(name)
             limits=j.find('limit')
             if typ!='continuous' and limits is not None and not float(limits.get('lower','-inf'))-.005<=value<=float(limits.get('upper','inf'))+.005:
                 raise ValueError('用于标定的关节反馈超出模型限位：'+name)

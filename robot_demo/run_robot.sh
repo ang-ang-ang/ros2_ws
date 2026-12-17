@@ -8,7 +8,7 @@ set +u
 source /opt/ros/jazzy/setup.bash
 source /home/user/workspace/inex_ros/install/setup.bash
 set -u
-export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 if [[ ! -x robot_demo/.venv/bin/python ]]; then
     /usr/bin/python3 -m venv --system-site-packages robot_demo/.venv
     robot_demo/.venv/bin/pip install -r robot_demo/requirements.txt

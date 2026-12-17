@@ -7,20 +7,24 @@
 | 项目 | 信息 |
 | --- | --- |
 | 机器人 | F1 |
-| 网络环境 | **IDT 局域网** |
-| 机器人 IP | `192.168.152.119` |
+| 网络环境 | **网线直连（默认）** |
+| 电脑有线网卡 | `enp4s0` |
+| 电脑有线 IP | `192.168.10.20/24`，不设默认网关 |
+| 机器人 IP | `192.168.10.10` |
 | SSH 用户名 | `user` |
-| SSH 登录地址 | `user@192.168.152.119` |
+| SSH 登录地址 | `user@192.168.10.10` |
 | SSH 密码 | `1` |
 
-电脑接入 IDT 局域网后，可以先检查连通性，再登录机器人：
+电脑通过网线直连机器人；有线连接配置为 `f1-wired`，固定地址 `192.168.10.20/24`、自动连接，Wi-Fi 可继续用于上网。可以先检查连通性，再登录机器人：
 
 ```bash
-ping -c 3 192.168.152.119
-ssh user@192.168.152.119
+ping -c 3 192.168.10.10
+ssh user@192.168.10.10
 ```
 
-出现密码提示时输入 `1`。SSH 密码与下文网页使用的 API 访问密钥是两项不同的凭据。
+如需在此电脑重新应用有线配置，执行 `bash robot_demo/configure_wired.sh`，按提示输入电脑管理员密码。配置脚本仅调整指定有线口，无需关闭 Wi-Fi。
+
+出现 SSH 密码提示时输入 `1`。SSH 密码与下文网页使用的 API 访问密钥是两项不同的凭据。
 
 ## 2. 真机上的重要目录
 
@@ -93,7 +97,7 @@ cd /home/test/ros2_ws
 bash robot_demo/connect_calibration.sh
 ```
 
-保持转发终端运行。网页登录所需 API 密钥可在电脑终端查看：
+本电脑已安装 `inex-f1-tunnel.service` 用户服务，登录后自动建立两路有线转发并在断线后重试。该服务运行时，上述脚本会直接显示访问地址；其他电脑使用前台转发时，需保持终端运行。完整网络和服务配置见 [有线直连说明](robot_demo/WIRED_CONNECTION.md)。网页登录所需 API 密钥可在电脑终端查看：
 
 ```bash
 cat /home/test/ros2_ws/robot_demo/.api-token-robot
@@ -144,3 +148,5 @@ bash robot_demo/run_calibration_robot.sh
 - [机器人接口与功能验收报告](robot_smoke/reports/iNex机器人接口与功能验收报告_20261215.md)
 - [相机参数检查与标定指南](robot_demo/docs/iNex相机参数检查与标定指南_20261216.md)
 - [相机标定工作台](robot_demo/calibration/README.md)
+- [网页外参求解步骤与头部 J3 映射](robot_demo/calibration/WEB_EXTRINSICS.md)
+- [感知选点、基座坐标与末端 IK 控制](robot_demo/PERCEPTION_CONTROL.md)

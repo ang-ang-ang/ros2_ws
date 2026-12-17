@@ -1,6 +1,6 @@
 # iNex 实机读取与 smoke test 工具
 
-机器人 SSH：`user@192.168.152.119`。密码由 SSH 交互输入，不写入脚本。
+机器人 SSH：`user@192.168.10.10`。密码由 SSH 交互输入，不写入脚本。
 ROS 环境为机器人端 Jazzy、`rmw_cyclonedds_cpp`，复用现有 iNex 驱动。
 本机通过 SSH 执行 ROS 读取，不要求宿主机安装 ROS，不依赖本机 Humble 容器。
 

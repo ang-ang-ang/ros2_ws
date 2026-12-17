@@ -1,4 +1,4 @@
-"""Standalone FastAPI calibration workbench. Hardware access is read-only."""
+"""FastAPI calibration workbench; optional reviewed automation via control lease."""
 import asyncio
 import base64
 from contextlib import asynccontextmanager
@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from .core import Board, detect, stationary_joint_sample
 from .engine import Capture, Config, Engine
 from .sources import CAMERAS, MockSource
+from .automation import Automation, Sweep
 
 WEB=Path(__file__).resolve().parent/'web'
 
@@ -41,7 +42,27 @@ class Solve(BaseModel):
     method:Literal['park','tsai','horaud']='park'
 
 
-def create_app(token,directory,source_factory=MockSource,model=None):
+class AutoPreview(Sweep):
+    session_id:str
+
+
+class AutoStart(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    plan_id:str
+    confirmed:bool=False
+
+
+class AutoHeartbeat(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    heartbeat_token:str
+
+
+class AutoStop(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    source:Literal['button','page_hidden','page_closed']='button'
+
+
+def create_app(token,directory,source_factory=MockSource,model=None,control_url='http://127.0.0.1:8000',motion_factory=None):
     if not token:raise ValueError('标定服务必须配置 API 密钥')
     @asynccontextmanager
     async def lifespan(app):
@@ -49,12 +70,14 @@ def create_app(token,directory,source_factory=MockSource,model=None):
         source=await asyncio.to_thread(source_factory)
         engine=Engine(source,directory,model)
         app.state.source=source;app.state.engine=engine
+        app.state.automation=Automation(engine,token,control_url,motion_factory(source) if motion_factory else None)
         try:yield
         finally:
+            await app.state.automation.close()
             await asyncio.to_thread(engine.close)
             await asyncio.to_thread(source.close)
-    app=FastAPI(title='iNex 相机标定工作台',version='1.0.0',lifespan=lifespan,
-                description='原始图像/实际关节只读采集，离线内参、手眼与深度验证；不控制运动或写相机参数')
+    app=FastAPI(title='iNex 相机标定工作台',version='1.1.0',lifespan=lifespan,
+                description='原图与反馈采集、内参/手眼/深度验证；自动流程经轨迹确认后通过控制服务独占租约移动头部或腕部')
     def same_origin(request):
         origin=request.headers.get('origin')
         return not origin or urlsplit(origin).netloc==request.headers.get('host')
@@ -79,7 +102,7 @@ def create_app(token,directory,source_factory=MockSource,model=None):
     async def index():return FileResponse(WEB/'index.html')
     app.mount('/static',StaticFiles(directory=WEB),name='static')
     @app.get('/healthz')
-    async def health():return {'ok':True,'backend':app.state.source.backend,'hardware_access':'read_only','version':'1.0.0'}
+    async def health():return {'ok':True,'backend':app.state.source.backend,'hardware_access':'read_only_unless_auto_started','version':'1.1.0'}
     @app.post('/api/session')
     async def login(body:Login,request:Request):
         if not same_origin(request):raise HTTPException(403,'不接受跨来源请求')
@@ -96,11 +119,31 @@ def create_app(token,directory,source_factory=MockSource,model=None):
                 cameras[key]={**spec,'available':True,'width':frame.info['width'],'height':frame.info['height'],
                               'frame_id':frame.frame_id,'age_ms':round((time.monotonic()-frame.received)*1000)}
             except ValueError as exc:cameras[key]={**spec,'available':False,'error':str(exc)}
-        return {'backend':app.state.source.backend,'cameras':cameras,'hardware_access':'read_only',
+        return {'backend':app.state.source.backend,'cameras':cameras,'hardware_access':'read_only_unless_auto_started',
                 'board_default':{'columns':8,'rows':5,'square_mm':100},'model_sha256':model.sha256 if model else None,
+                'kinematics':model.metadata() if model else None,
                 'depth_scales':getattr(app.state.source,'depth_scales',{}),
                 'mount_frames':{k:model.groups[k]['ee_frame'] for k in ('left','right','head')} if model else {},
-                'active_job':app.state.engine.active_job}
+                'active_job':app.state.engine.active_job,'automation':app.state.automation.status()}
+    @app.get('/api/automation',dependencies=api)
+    async def automation_status():return app.state.automation.status()
+    @app.post('/api/automation/preview',dependencies=api)
+    async def automation_preview(body:AutoPreview):
+        try:return await app.state.automation.preview(body.session_id,Sweep.model_validate(body.model_dump(exclude={'session_id'})))
+        except RuntimeError as exc:raise HTTPException(409,str(exc)) from exc
+    @app.post('/api/automation/start',dependencies=api,status_code=202)
+    async def automation_start(body:AutoStart):
+        try:return await app.state.automation.start(body.plan_id,body.confirmed)
+        except RuntimeError as exc:raise HTTPException(409,str(exc)) from exc
+    @app.post('/api/automation/heartbeat',dependencies=api)
+    async def automation_heartbeat(body:AutoHeartbeat):return app.state.automation.heartbeat(body.heartbeat_token)
+    @app.post('/api/automation/stop',dependencies=api)
+    async def automation_stop(body:AutoStop|None=None):
+        source=body.source if body else 'button'
+        reason={'button':'用户点击停止自动标定',
+                'page_hidden':'发起采样的标定页面进入后台，停止并下电',
+                'page_closed':'发起采样的标定页面关闭或导航离开，停止并下电'}[source]
+        return await app.state.automation.stop(reason)
     @app.get('/api/live/{camera}',dependencies=api)
     async def live(camera:Literal['head','wrist_a','wrist_b'],columns:int=8,rows:int=5,square_mm:float=100,reverse:bool=False):
         board=Board(columns=columns,rows=rows,square_mm=square_mm)
@@ -137,6 +180,7 @@ def create_app(token,directory,source_factory=MockSource,model=None):
         return Response(buf.tobytes(),media_type='image/jpeg')
     @app.post('/api/mock/advance',dependencies=api)
     async def advance():
+        if app.state.automation.running:raise ValueError('自动流程执行中，不能切换模拟姿态')
         if app.state.source.backend!='mock':raise HTTPException(403,'真机标定服务不会发送运动')
         app.state.source.advance();return {'simulated':True}
     @app.get('/api/robot/pose',dependencies=api)

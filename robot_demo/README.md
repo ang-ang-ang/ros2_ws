@@ -1,10 +1,12 @@
 # iNex FastAPI 机器人控制 Demo
 
+新增 **RGB-D 选点 → base_link 三维坐标 → 末端 IK / 绝对及相对控制**，使用头部 J3 修正后的外参；入口仍为 8000 控制页。操作、TCP 定义、测量导出和接口见 [感知与末端控制说明](PERCEPTION_CONTROL.md)。
+
 FastAPI 服务运行在机器人上，复用现有 iNex ROS 2 驱动；HTML 页面和 Python client 运行在电脑侧。支持 22 个有效关节角度、可调步长单轴控制、三路彩色图像和状态消息接收。
 
 使用说明：[机器人操作说明 V1.1.2](docs/iNex机器人操作说明_V1.1.2.md)；[相机参数检查与标定指南](docs/iNex相机参数检查与标定指南_20261216.md)。2026-12-16 已只读导出三台相机的 6 组内参及相机内部外参，重复导出工具见 [calibration/README.md](calibration/README.md)。
 
-新增可直接启动的 [相机标定工作台 v1.0](calibration/README.md)：独立 FastAPI 服务位于 8001，提供三路原图、8 × 5 / 100 mm 棋盘采集、内参验证/拟合、左右腕和头部安装外参、深度平面/尺度验证及结果导出。电脑执行 `bash robot_demo/connect_calibration.sh` 后打开 `http://127.0.0.1:8001/`；机器人重启后执行 `bash robot_demo/run_calibration_robot.sh`。8000 控制服务继续负责姿态调整。
+新增可直接启动的 [相机标定工作台 v1.1](calibration/README.md)：独立 FastAPI 服务位于 8001，提供三路原图、8 × 5 / 100 mm 棋盘采集、内参验证/拟合、左右腕和头部安装外参、深度平面/尺度验证及结果导出。电脑执行 `bash robot_demo/connect_calibration.sh` 后打开 `http://127.0.0.1:8001/`；机器人重启后执行 `bash robot_demo/run_calibration_robot.sh`。自动流程可通过 8000 独占控制租约移动头部或对应腕部，采集后自动求解；先预览具体轨迹，再在页面确认启动。
 
 ```mermaid
 flowchart LR
@@ -52,12 +54,12 @@ cat robot_demo/.api-token
 
 ## 2. 真机部署与启动
 
-部署脚本复用 SSH 登录；不存储 SSH 密码。目标默认 `user@192.168.152.119`，可用 `INEX_SSH_TARGET` 覆盖。机器人端需要已有 ROS Jazzy、iNex interface、numpy、scipy、OpenCV、PyYAML，以及可创建 venv 的 Python 3.12。抬升默认使用该机型的 `/opt/inex/config/robot/huaqin_20260924/urdf/huaqin_20260924.urdf`，执行前与控制器 FK 交叉核对；其他模型须设置 `INEX_WAIST_URDF` 指向匹配模型。
+部署脚本复用 SSH 登录；不存储 SSH 密码。目标默认 `user@192.168.10.10`，可用 `INEX_SSH_TARGET` 覆盖。机器人端需要已有 ROS Jazzy、iNex interface、numpy、scipy、OpenCV、PyYAML，以及可创建 venv 的 Python 3.12。抬升默认使用该机型的 `/opt/inex/config/robot/huaqin_20260924/urdf/huaqin_20260924.urdf`，执行前与控制器 FK 交叉核对；其他模型须设置 `INEX_WAIST_URDF` 指向匹配模型。
 
 ```bash
 cd /home/test/ros2_ws
 bash robot_demo/deploy_robot.sh
-ssh -t user@192.168.152.119
+ssh -t user@192.168.10.10
 ```
 
 进入机器人终端后：
@@ -85,7 +87,7 @@ cat robot_demo/.api-token-robot
 
 密钥只作为 API 身份认证；“接管控制”仍是单独步骤。默认服务没有开机自启。退出机器人端服务会清理本会话上电分区。停止该服务后再使用原手动/腰腿脚本，两者使用同一进程锁，防止相互控制。
 
-若明确需要局域网直连，可在可信局域网用 `--host 0.0.0.0`，访问 `http://192.168.152.119:8000/`，同样需要密钥。跨来源请求不开放；公网部署需自行提供 HTTPS 与网络访问限制。
+若明确需要局域网直连，可在可信局域网用 `--host 0.0.0.0`，访问 `http://192.168.10.10:8000/`，同样需要密钥。跨来源请求不开放；公网部署需自行提供 HTTPS 与网络访问限制。
 
 ## 3. Python client 接收 API 消息
 

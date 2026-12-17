@@ -30,6 +30,47 @@ class BaseBackend:
         self.waist = None
         self.waist_error = None
         self.last_lift_report = None
+        self.endpoint = None
+        self.perception = None
+        self.endpoint_error = self.perception_error = None
+        self.last_endpoint_report = None
+
+    def init_features(self):
+        try:
+            from .endpoint import EndpointPlanner
+            self.endpoint = EndpointPlanner(self)
+        except Exception as exc: self.endpoint_error = str(exc)
+        try:
+            from .perception import HeadPerception
+            if self.endpoint is None: raise ValueError(self.endpoint_error)
+            self.perception = HeadPerception(self)
+        except Exception as exc: self.perception_error = str(exc)
+
+    def move_endpoint(self, plan_id, speed):
+        self.check_abort()
+        plan = self.endpoint.validate(plan_id, consume=True)
+        if self.owned != plan['part']: raise RuntimeError('请先给预览对应的手臂上电')
+        self.last_endpoint_report = {'plan': plan, 'endpoint_verified': False}
+        try:
+            self._execute_endpoint(plan, speed)
+            _, _, measured = self.endpoint.measured(plan['part'], plan['target']['tcp_offset_mm'])
+            error = math.dist(measured['xyz_mm'], plan['target']['xyz_mm'])
+            from scipy.spatial.transform import Rotation
+            ori = math.degrees((Rotation.from_quat(measured['quaternion_xyzw']).inv()*Rotation.from_quat(plan['target']['quaternion_xyzw'])).magnitude())
+            self.last_endpoint_report.update(measured=measured, position_error_mm=error, rotation_error_deg=ori)
+            if error > 2 or ori > .5: raise RuntimeError(f'末端反馈未到位：{error:.3f} mm / {ori:.3f}°')
+            self.last_endpoint_report['endpoint_verified'] = True
+            return copy.deepcopy(self.last_endpoint_report)
+        except Exception as exc:
+            self.last_endpoint_report['error'] = str(exc)
+            raise
+        finally:
+            self.last_endpoint_report['recorded_at_unix'] = time.time()
+            try:
+                directory = Path(__file__).resolve().parent.parent/'artifacts/endpoint_moves'
+                directory.mkdir(parents=True, exist_ok=True)
+                (directory/f'endpoint_{time.time_ns()}.json').write_text(json.dumps(self.last_endpoint_report, ensure_ascii=False, indent=2, allow_nan=False)+'\n')
+            except Exception as exc: self.last_endpoint_report['record_error'] = str(exc)
 
     def waist_state(self, q):
         try:
@@ -77,6 +118,18 @@ class MockBackend(BaseBackend):
         self.stop_frames = threading.Event()
         self.camera_thread = threading.Thread(target=self._images, daemon=True)
         self.camera_thread.start()
+        self.init_features()
+
+    def _execute_endpoint(self, plan, speed):
+        key=plan['part'];start=plan['start_deg'];target=plan['target_deg']
+        try:
+            with self.lock:self.state=1
+            for i in range(1,31):
+                self.check_abort()
+                with self.lock:self.parts[key]['degrees']=[a+(b-a)*i/30 for a,b in zip(start,target)]
+                time.sleep(.02)
+        finally:
+            with self.lock:self.state=0
 
     def _images(self):
         from PIL import Image, ImageDraw
@@ -255,6 +308,7 @@ def create_ros_backend(settings):
                     self.image_subs.append(self.robot.node.create_subscription(Image, info['topic'], receive, qos_profile_sensor_data))
                 self.camera_thread = threading.Thread(target=self._encode_images, daemon=True)
                 self.camera_thread.start()
+                self.init_features()
             except BaseException:
                 if self.robot: self.robot.close()
                 rclpy.shutdown(); self.file_lock.close()
@@ -297,9 +351,15 @@ def create_ros_backend(settings):
             try:
                 status = robot.get('/inex/system_status')
                 diagnostic = robot.get('/diagnostics')
+                watchdog_exit = robot.watch.poll() if robot.watch is not None else None
+                watchdog = {'started': robot.watch is not None,
+                            'alive': watchdog_exit is None if robot.watch is not None else None,
+                            'exit_code': watchdog_exit}
                 healthy, error = True, None
                 try:
                     Robot.healthy(robot)  # show hardware health even after a STOP latch
+                    if watchdog['started'] and not watchdog['alive']:
+                        raise RuntimeError('独立看门狗已退出；请重启机器人端 8000 控制服务后重新接管')
                     if self.owned is not None and not self.transition:
                         part = PARTS[self.owned]
                         if status.powered_mask != part.mask or status.robot_mode != part.mode or status.profile != 1:
@@ -316,7 +376,8 @@ def create_ros_backend(settings):
                 return dict(ready=True, healthy=healthy, error=error, feedback_age_ms=round(age*1000),
                             state=status.state, robot_mode=status.robot_mode, powered_mask=status.powered_mask,
                             profile=status.profile, parts=parts, diagnostics=controller.message,
-                            cameras=self.camera_state(), waist=self.waist_state(parts['b']['degrees']))
+                            cameras=self.camera_state(), waist=self.waist_state(parts['b']['degrees']),
+                            watchdog=watchdog)
             except Exception as exc:
                 return dict(ready=False, healthy=False, error=str(exc), parts={}, cameras=self.camera_state())
 
@@ -330,6 +391,53 @@ def create_ros_backend(settings):
             self.check_abort()
             self.robot.move(key, axis, f'{delta:+.10f}', speed, max_step, motion_timeout=900)
             return {'actual_deg': self.robot.angles(key), 'simulated': False}
+
+        def native_fk(self, key):
+            from scipy.spatial.transform import Rotation
+            from robot_demo.calibration.core import homogeneous
+            response=self.robot.call('calc_fk','CalcFk',part=PARTS[key].part,use_measured=True,frame_mode=0,joints=[])
+            p=list(response.pose)
+            return homogeneous(Rotation.from_quat(p[4:]+[p[3]]).as_matrix(),p[:3])
+
+        def native_ik(self, key, target, seed):
+            from scipy.spatial.transform import Rotation
+            q=Rotation.from_matrix(target[:3,:3]).as_quat()
+            response=self.robot.call('calc_ik','CalcIk',part=PARTS[key].part,use_measured_seed=False,frame_mode=0,
+                pose=[*target[:3,3],q[3],*q[:3]],seed=list(seed))
+            return list(response.joints)
+
+        def _execute_endpoint(self, plan, speed):
+            from rclpy.action import ActionClient
+            from inex_ros2_interface.action import MoveTo
+            from robot_smoke.joint_control_core import wait_for_endpoint
+            from .endpoint import positions
+            key=plan['part'];robot=self.robot;start=plan['start_deg'];target=plan['target_deg']
+            client=ActionClient(robot.node,MoveTo,'/inex/move_to')
+            def guard():
+                robot.guard(key,start,target)
+                q=positions(self.snapshot())
+                selected=set(robot.names[key])
+                if any(abs(q[n]-v)>math.radians(.25) for n,v in plan['start_positions_rad'].items() if n not in selected):
+                    raise RuntimeError('非控制分区反馈变化，停止末端动作')
+            try:
+                self.check_abort();guard()
+                if not client.wait_for_server(timeout_sec=1):raise RuntimeError('/inex/move_to 不可用')
+                goal=MoveTo.Goal(part=PARTS[key].part,motion_type=0,speed_scale=speed)
+                for other,p in PARTS.items():
+                    values=target if other==key else robot.angles(other)
+                    setattr(goal,p.goal_field,list(values)+[0.]*(p.capacity-len(values)))
+                guard();deadline=time.monotonic()+120
+                robot.goal_handle=robot.wait_future(client.send_goal_async(goal),3)
+                if not robot.goal_handle.accepted:raise RuntimeError('控制器拒绝末端关节 PTP')
+                robot.motion_keepalive=True;robot.last_motion_heartbeat=0.
+                result=robot.wait_future(robot.goal_handle.get_result_async(),max(0,deadline-time.monotonic()),guard)
+                if result.status!=4 or not result.result.success or result.result.code!=0:raise RuntimeError('末端动作失败：'+str(result.result))
+                self.last_endpoint_report['joint_feedback']=wait_for_endpoint(lambda:robot.angles(key),target,guard,max(0,deadline-time.monotonic()))
+            except BaseException:
+                robot.stop()
+                raise
+            finally:
+                robot.motion_keepalive=False;robot.goal_handle=None;client.destroy()
 
         def preview_lift(self, height, guard=None):
             if self.waist is None: raise RuntimeError(self.waist_error or '腰腿模型未就绪')

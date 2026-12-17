@@ -50,6 +50,31 @@ class Lift(Body):
     speed_scale: Number = Field(default=0.01, ge=0.001, le=0.02)
 
 
+Vec3 = tuple[Number, Number, Number]
+
+
+class PointPick(Body):
+    frame_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    u: int = Field(strict=True,ge=0,le=8191)
+    v: int = Field(strict=True,ge=0,le=8191)
+
+
+class EndpointPreview(Body):
+    part: Literal['l','r']
+    mode: Literal['absolute','relative']='relative'
+    xyz_mm: Vec3
+    relative_frame: Literal['base','tool']='base'
+    tcp_offset_mm: Vec3=(0.,0.,0.)
+    rpy_deg: Vec3 | None=None
+    ik_only: bool = Field(default=False,strict=True)
+
+
+class EndpointMove(Body):
+    plan_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    confirmed: bool = Field(strict=True)
+    speed_scale: Number = Field(default=.01,ge=.001,le=.02)
+
+
 def create_app(settings=None, backend_factory=None):
     settings = settings or Settings.from_env()
 
@@ -63,7 +88,7 @@ def create_app(settings=None, backend_factory=None):
         try: yield
         finally: await controller.close()
 
-    app = FastAPI(title='iNex Robot Control Demo', version='1.1.2', lifespan=lifespan,
+    app = FastAPI(title='iNex Robot Control Demo', version='1.2.0', lifespan=lifespan,
                   description='单控制租约、全身关节点动、状态 WebSocket 与三路 MJPEG。角度单位为度。')
 
     def same_origin(connection):
@@ -125,7 +150,13 @@ def create_app(settings=None, backend_factory=None):
         return {'backend': settings.backend, 'read_only': settings.read_only, 'max_step_deg': settings.max_step_deg,
                 'max_speed_scale': 0.05, 'state_hz': settings.state_hz, 'camera_hz': settings.camera_hz,
                 'min_lift_cm': 1, 'max_lift_cm': 30, 'max_lift_speed_scale': 0.02,
-                'lease_seconds': settings.lease_seconds, 'cameras': settings.cameras}
+                'lease_seconds': settings.lease_seconds, 'cameras': settings.cameras,
+                'perception_available':app.state.controller.backend.perception is not None,
+                'perception_error':app.state.controller.backend.perception_error,
+                'endpoint_available':app.state.controller.backend.endpoint is not None,
+                'endpoint_error':app.state.controller.backend.endpoint_error,
+                'endpoint_max_distance_mm':100,'endpoint_max_rotation_deg':10,
+                'tool_reference':'URDF 法兰原点；link7 → flange 的 110.5 mm 已计入 FK。模型未定义抓取 TCP，偏移默认 0。'}
 
     @app.get('/api/state', dependencies=api)
     async def state(): return app.state.controller.state()
@@ -163,6 +194,49 @@ def create_app(settings=None, backend_factory=None):
     async def stop(): return app.state.controller.stop()
 
     preview_lock = asyncio.Lock()
+
+    def feature(name):
+        backend=app.state.controller.backend;instance=getattr(backend,name)
+        if instance is None:raise HTTPException(503,getattr(backend,name+'_error') or name+' 未就绪')
+        return instance
+
+    @app.get('/api/perception/head/frame',dependencies=api)
+    async def head_frame():
+        try:return await asyncio.to_thread(feature('perception').capture)
+        except Exception as exc:raise HTTPException(503,str(exc)) from exc
+
+    @app.post('/api/perception/head/point',dependencies=api)
+    async def head_point(body:PointPick):
+        try:return await asyncio.to_thread(feature('perception').point,body.frame_id,body.u,body.v)
+        except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+
+    @app.get('/api/endpoint/state',dependencies=api)
+    async def endpoint_state(part:Literal['l','r']='l'):
+        controller=app.state.controller
+        if controller.busy or controller.stopping:raise HTTPException(409,'动作进行中，等待实际到位后读取末端')
+        try:return (await asyncio.to_thread(feature('endpoint').measured,part))[2]
+        except (ValueError,RuntimeError) as exc:raise HTTPException(503,str(exc)) from exc
+
+    @app.get('/api/gripper/references',dependencies=api)
+    async def gripper_reference_definitions():return feature('endpoint').gripper.config
+
+    @app.post('/api/endpoint/preview',dependencies=api)
+    async def endpoint_preview(body:EndpointPreview):
+        controller=app.state.controller
+        if controller.busy or controller.stopping or preview_lock.locked():raise HTTPException(409,'已有动作或规划进行中')
+        if max(abs(x) for x in body.tcp_offset_mm)>500:raise HTTPException(422,'TCP 偏移每轴应在 ±500 mm 内')
+        async with preview_lock:
+            try:return await asyncio.to_thread(feature('endpoint').preview,**body.model_dump())
+            except (ValueError,RuntimeError) as exc:raise HTTPException(422,str(exc)) from exc
+
+    @app.post('/api/control/endpoint',dependencies=api,status_code=202)
+    async def endpoint_move(body:EndpointMove,x_control_lease:str|None=Header(default=None)):
+        if not body.confirmed:raise HTTPException(422,'请先审阅 IK 预览并确认现场工作空间')
+        feature('endpoint')
+        return app.state.controller.submit(x_control_lease,'endpoint',plan_id=body.plan_id,speed=body.speed_scale)
+
+    @app.get('/api/endpoint/last-report',dependencies=api)
+    async def endpoint_report():return {'report':app.state.controller.backend.last_endpoint_report}
 
     @app.post('/api/waist/preview', dependencies=api)
     async def preview_lift(body: Lift):

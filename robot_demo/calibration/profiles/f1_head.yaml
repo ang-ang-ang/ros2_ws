@@ -1,0 +1,8 @@
+id: f1_head_j3_sign_v1
+urdf_sha256: dce05790637376a243d65b32725e8fd2583f9cd0888b4f15ffa1d18f1025f322
+joint_signs:
+  head_joint_1: 1
+  head_joint_2: 1
+  head_joint_3: -1
+scope: calibration_fk_only
+evidence: 2026-12-17 historical single-axis chessboard observations and CAD camera orientation audit

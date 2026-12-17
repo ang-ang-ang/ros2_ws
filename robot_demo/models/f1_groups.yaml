@@ -1,0 +1,56 @@
+robot_model:
+  urdf: huaqin_20260924/urdf/huaqin_20260924.urdf
+  base_frame: base_link  # process.feedback cart_*_in_base 参考系
+  default_robot_mode: WholeBody
+  total_dof: 22
+
+  # 机型分区（必填）：声明本机有哪些 body/head/left_arm/right_arm
+  parts:
+    body: true
+    head: true
+    left_arm: true
+    right_arm: true
+
+  groups:
+    body:
+      dof: 5
+      joints:
+        - body_joint_1
+        - body_joint_2
+        - body_joint_3
+        - body_joint_4
+        - body_joint_5
+      ee_frame: body_link_5
+    head:
+      dof: 3
+      joints:
+        - head_joint_1
+        - head_joint_2
+        - head_joint_3
+      ee_frame: Head_link
+    left:
+      dof: 7
+      joints:
+        - AR10-10_08L-W4C1C15_joint_1
+        - AR10-10_08L-W4C1C15_joint_2
+        - AR10-10_08L-W4C1C15_joint_3
+        - AR10-10_08L-W4C1C15_joint_4
+        - AR10-10_08L-W4C1C15_joint_5
+        - AR10-10_08L-W4C1C15_joint_6
+        - AR10-10_08L-W4C1C15_joint_7
+      ee_frame: AR10-10_08L-W4C1C15_flan_link
+      local_base_frame: AR10-10_08L-W4C1C15_base  # CartRefFrameMode::ArmBase
+      elbow_frame: AR10-10_08L-W4C1C15_link4
+    right:
+      dof: 7
+      joints:
+        - AR10-10_08R-W4C1C15_joint_1
+        - AR10-10_08R-W4C1C15_joint_2
+        - AR10-10_08R-W4C1C15_joint_3
+        - AR10-10_08R-W4C1C15_joint_4
+        - AR10-10_08R-W4C1C15_joint_5
+        - AR10-10_08R-W4C1C15_joint_6
+        - AR10-10_08R-W4C1C15_joint_7
+      ee_frame: AR10-10_08R-W4C1C15_flan_link
+      local_base_frame: AR10-10_08R-W4C1C15_base  # CartRefFrameMode::ArmBase
+      elbow_frame: AR10-10_08R-W4C1C15_link4

@@ -2,10 +2,14 @@
 set -euo pipefail
 calibration_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$calibration_root"
-calibration_robot=${INEX_SSH_TARGET:-user@192.168.152.119}
-scp -q -o ControlPath=/tmp/inex-robot-ssh-control "$calibration_robot:/home/user/inex_fastapi_demo/robot_demo/.api-token" robot_demo/.api-token-robot
+calibration_robot=${INEX_SSH_TARGET:-user@192.168.10.10}
+scp -q -o ControlPath=/tmp/inex-robot-ssh-%C "$calibration_robot:/home/user/inex_fastapi_demo/robot_demo/.api-token" robot_demo/.api-token-robot
 chmod 600 robot_demo/.api-token-robot
+if [[ "$calibration_robot" == user@192.168.10.10 ]] && systemctl --user --quiet is-active inex-f1-tunnel.service; then
+    echo '有线后台转发服务已运行。标定页：http://127.0.0.1:8001/；控制页：http://127.0.0.1:8000/'
+    exit 0
+fi
 echo '标定工作台：http://127.0.0.1:8001/；密钥：robot_demo/.api-token-robot'
-echo '保持此终端运行。标定服务不会接管机器人运动。'
-exec ssh -n -o ControlPath=/tmp/inex-robot-ssh-control -o ControlMaster=auto -o ControlPersist=1800 -o ExitOnForwardFailure=yes \
+echo '保持此终端运行。自动标定只在轨迹预览并确认启动后接管运动。'
+exec ssh -n -o ControlPath=/tmp/inex-robot-ssh-%C -o ControlMaster=auto -o ControlPersist=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes \
   -N -L 127.0.0.1:8001:127.0.0.1:8001 "$calibration_robot"

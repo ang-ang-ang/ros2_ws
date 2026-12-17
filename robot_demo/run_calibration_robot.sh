@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on robot; ROS subscriptions only. Existing control server may remain up.
+# Run on robot. Automatic collection uses the existing control server lease after explicit UI start.
 set -euo pipefail
 calibration_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$calibration_root"
@@ -17,4 +17,5 @@ fi
     echo '请检查机器人系统 OpenCV / PyYAML / SciPy / ROS；不要在该环境用 pip 覆盖系统 OpenCV。' >&2
     exit 1
 }
-exec "$calibration_python" -m robot_demo.calibration --backend ros "$@"
+exec "$calibration_python" -m robot_demo.calibration --backend ros \
+    --joint-map "${INEX_CALIBRATION_JOINT_MAP:-robot_demo/calibration/profiles/f1_head.yaml}" "$@"

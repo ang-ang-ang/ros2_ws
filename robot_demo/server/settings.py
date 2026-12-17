@@ -22,6 +22,8 @@ class Settings:
     max_step_deg: float = 10.0
     waist_urdf: str = '/opt/inex/config/robot/huaqin_20260924/urdf/huaqin_20260924.urdf'
     cameras: dict = field(default_factory=lambda: {k: dict(v) for k, v in DEFAULT_CAMERAS.items()})
+    head_extrinsics: str = field(default_factory=lambda: os.environ.get('INEX_HEAD_EXTRINSICS', str(Path(__file__).resolve().parent.parent/'config/head_extrinsics.yaml')))
+    robot_groups: str = '/opt/inex/config/robot/robot_model.yaml'
 
     def __post_init__(self):
         if self.backend not in ('mock', 'ros'):

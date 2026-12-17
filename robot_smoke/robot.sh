@@ -2,8 +2,8 @@
 # SSH transport: no ROS installation or password storage needed on this computer.
 set -euo pipefail
 task_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-robot_address=user@192.168.152.119
-robot_socket=/tmp/inex-robot-ssh-control
+robot_address=${INEX_SSH_TARGET:-user@192.168.10.10}
+robot_socket=/tmp/inex-robot-ssh-%C
 ssh_options=(-o "ControlPath=$robot_socket" -o ControlMaster=auto -o ControlPersist=600 -o ConnectTimeout=8)
 robot_env='source /opt/ros/jazzy/setup.bash; source /home/user/workspace/inex_ros/install/setup.bash; export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp;'
 case "${1:-capture}" in

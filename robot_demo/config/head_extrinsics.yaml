@@ -1,0 +1,115 @@
+parent_frame: Head_link
+child_optical_frame: head_color_optical_frame
+point_convention: p_G = G_T_C @ p_C
+G_T_C:
+- - -0.005290032075703853
+  - -0.43341559756111536
+  - 0.9011786367593162
+  - 0.11019525985764499
+- - -0.9999537767467479
+  - 0.009528230769381786
+  - -0.0012873182666329895
+  - 0.021300804554582085
+- - -0.008028694199695445
+  - -0.9011437913058865
+  - -0.43344596832858073
+  - 0.11967019014674037
+- - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+translation_m:
+- 0.11019525985764499
+- 0.021300804554582085
+- 0.11967019014674037
+quaternion_xyzw:
+- -0.5955307938057223
+- 0.6017192516393478
+- -0.37493860596694417
+- 0.3777539643620889
+status: candidate_pass
+stale: false
+publish_directly: false
+backend: ros
+serial: CPBJ463000B6
+session_id: d58a0d063f534b3793976a01f8bdddf3
+robot_model_sha256: cc0749db39910dc37f5b37788b9bf6c7c682e056096fa7ddf6c2b3e8631d2c96
+kinematics:
+  urdf_sha256: dce05790637376a243d65b32725e8fd2583f9cd0888b4f15ffa1d18f1025f322
+  model_sha256: cc0749db39910dc37f5b37788b9bf6c7c682e056096fa7ddf6c2b3e8631d2c96
+  profile_id: f1_head_j3_sign_v1
+  joint_signs:
+    head_joint_1: 1
+    head_joint_2: 1
+    head_joint_3: -1
+  convention: q_urdf = joint_sign * q_feedback_rad; unlisted joints use +1
+  scope: calibration_fk_only
+derived_from:
+  session_id: 810d5dd9885247b483e090ad289c427c
+  revision: 32
+  session_json_sha256: 9d57cd301599522713f7adb5c50cd17d3c6a7bddfd604f22c4a2f8e57d7e0d6b
+  robot_model_sha256: dce05790637376a243d65b32725e8fd2583f9cd0888b4f15ffa1d18f1025f322
+  operation: recompute_all_B_T_G_from_saved_raw_joint_positions
+  raw_images_joints_timestamps_unchanged: true
+note: 需按现有相机内部 TF 换算安装桥接；禁止重复给 optical child 指定父帧
+camera_info:
+  header:
+    stamp:
+      sec: 1797488435
+      nanosec: 269883904
+    frame_id: head_color_optical_frame
+  height: 720
+  width: 1280
+  distortion_model: plumb_bob
+  d:
+  - -0.029302168637514114
+  - 0.03407461941242218
+  - 0.00028126908000558615
+  - 0.0002077411045320332
+  - -0.012083918787539005
+  - 0
+  - 0
+  - 0
+  k:
+  - 606.447509765625
+  - 0
+  - 644.6891479492188
+  - 0
+  - 606.534912109375
+  - 359.3231506347656
+  - 0
+  - 0
+  - 1
+  r:
+  - 1
+  - 0
+  - 0
+  - 0
+  - 1
+  - 0
+  - 0
+  - 0
+  - 1
+  p:
+  - 606.447509765625
+  - 0
+  - 644.6891479492188
+  - 0
+  - 0
+  - 606.534912109375
+  - 359.3231506347656
+  - 0
+  - 0
+  - 0
+  - 1
+  - 0
+  binning_x: 0
+  binning_y: 0
+  roi:
+    x_offset: 0
+    y_offset: 0
+    height: 0
+    width: 0
+    do_rectify: false
+calibration_revision: 32
+depth_scale_m: 0.001
