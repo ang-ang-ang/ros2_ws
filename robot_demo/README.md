@@ -1,5 +1,7 @@
 # iNex FastAPI 机器人控制 Demo
 
+从开机到 ROS/相机检查、8000/8001 启动、电脑隧道和交接备份，统一见[工作区根目录 README](../README.md)。本文件侧重应用和 API；历史验证记录不代表服务当前在线。
+
 新增 **RGB-D 选点 → base_link 三维坐标 → 末端 IK / 绝对及相对控制**，使用头部 J3 修正后的外参；入口仍为 8000 控制页。操作、TCP 定义、测量导出和接口见 [感知与末端控制说明](PERCEPTION_CONTROL.md)。
 
 FastAPI 服务运行在机器人上，复用现有 iNex ROS 2 驱动；HTML 页面和 Python client 运行在电脑侧。支持 22 个有效关节角度、可调步长单轴控制、三路彩色图像和状态消息接收。
@@ -23,11 +25,13 @@ flowchart LR
 - 关节控制：接管控制 → 目标分区上电 → 点击对应 Jn 的 `− / ＋`。网页角度步长 1～10°，默认 1°，快捷选项 1/2/5/10°；速度默认 1%。服务单次角度上限默认 10°，可用 `--max-step-deg` 调低。
 - 腰部整体抬升：每次从当前高度额外升高 1～30 cm，默认 5 cm，快捷选项 1/5/10/20/30 cm；独立抬升速度 0.1～2%，默认 1%。可先点击“检查抬升路径”，只计算、不上电。执行前重新检查整条路径，再自动躯干上电、分成不超过 5 cm 的 PTP、结束下电；保持 J4/J5，监测躯干姿态及质心。
 - 三路图像：头部、D405 `260322274065`、D405 `260322276369`。现场已确认 A（260322274065）为右腕、B（260322276369）为左腕，网页按此显示。
-- 状态默认 10 Hz；图像编码/转发上限 8 Hz，保留最新帧，不积压历史帧；头部图像最大宽度 960 像素。
+- 状态默认 10 Hz；三路概览图像编码/转发上限 8 Hz，保留最新帧，不积压历史帧；头部概览最大宽度 960 像素。RGB-D 选点面板另取 1280×720 头部彩色图和配准深度，不使用概览缩略图测量。
 - 单控制租约，不叠加运动命令；心跳每秒续约，5 秒无续约则停止并下电本会话分区。切后台/离开控制页主动释放，网络失败仍有超时清理。
 - 继承原控制器的实时反馈、限位、模式、故障诊断、动作业务结果、到位误差检查和独立进程看门狗。普通 API 读取不会上电。
 - 腰部面板显示的是 URDF 正解推算的躯干高度，基于机器人基座坐标，不是外部测距值。1～30 cm 是输入范围，实际可升高量受当前姿态、运动学和原软限位约束；完整请求任一段不合法则整次拒绝，不执行合法前缀。网页不执行超限最低停靠位自动恢复，原终端停靠恢复流程继续保留。
-- 夹爪、笛卡尔末端、底盘和 ServoJ/ServoL 不在本版网页控制范围。
+- 感知与末端：头部 RGB-D 选点输出 base_link XYZ；左右臂支持绝对/相对目标、只算 IK、执行预览和关节 PTP。执行时单次 TCP 总位移 ≤300 mm、姿态变化 ≤10°、每关节变化 ≤min(10°, 服务步长上限)，速度 0.1～2%；路径没有环境/自碰撞规划，TCP 不保证直线。
+- 夹爪参考点：显示 URDF/STL 的 D/U 表面点和 M 虚拟中点，可与图像同一时刻的感知点比较；模型不补偿真实开口，不是已标定 TCP。
+- 网页尚未接入夹爪开合、底盘和 ServoJ/ServoL。夹爪实机命令使用独立 CLI，见 [robot_smoke](../robot_smoke/README.md)。
 
 ## 1. 本机模拟运行
 
@@ -54,7 +58,9 @@ cat robot_demo/.api-token
 
 ## 2. 真机部署与启动
 
-部署脚本复用 SSH 登录；不存储 SSH 密码。目标默认 `user@192.168.10.10`，可用 `INEX_SSH_TARGET` 覆盖。机器人端需要已有 ROS Jazzy、iNex interface、numpy、scipy、OpenCV、PyYAML，以及可创建 venv 的 Python 3.12。抬升默认使用该机型的 `/opt/inex/config/robot/huaqin_20260924/urdf/huaqin_20260924.urdf`，执行前与控制器 FK 交叉核对；其他模型须设置 `INEX_WAIST_URDF` 指向匹配模型。
+部署脚本复用 SSH 登录；不存储 SSH 密码。目标默认 `user@192.168.10.10`，可用 `INEX_SSH_TARGET` 覆盖。机器人端需要已有 ROS Jazzy、iNex interface、numpy、scipy、OpenCV、PyYAML，以及可创建 venv 的 Python 3.12。抬升默认使用该机型的 `/opt/inex/config/robot/huaqin_20260924/urdf/huaqin_20260924.urdf`，执行前与控制器 FK 交叉核对。换模型还需一致的关节分组、反馈映射、模型指纹和相机外参；仅修改 `INEX_WAIST_URDF` 不足以迁移整套功能。
+
+更新前结束动作和自动采集、全部下电并释放控制，再停止需要替换的应用进程。`deploy_robot.sh` 上传代码/安装依赖，保留数据和 token，**不会检查控制租约或重启旧服务**；部署后按下述命令启动。相机与 iNex 驱动应已运行，检查步骤见根目录 README。
 
 ```bash
 cd /home/test/ros2_ws
@@ -149,6 +155,13 @@ Python/API 调用使用 `Authorization: Bearer <API_TOKEN>`；浏览器通过 `P
 | GET `/api/jobs/{id}` | 命令状态 queued/running/succeeded/failed、结果及错误 |
 | GET `/api/cameras/{key}/snapshot.jpg` | 新鲜单帧 JPEG；无新鲜图像时 503 |
 | GET `/api/cameras/{key}/stream.mjpg` | 连续 MJPEG；key 为 head/wrist_a/wrist_b |
+| GET `/api/perception/head/frame` | 原分辨率头部 RGB、配准深度、快照 ID 和同步指标 |
+| POST `/api/perception/head/point` | 图像像素 → 同帧相机/base_link 三维点，JSON：`{"frame_id":"...","u":640,"v":360}` |
+| GET `/api/endpoint/state?part=l` | 当前实际法兰位姿、夹爪参考坐标及 SDK/URDF 核对，part 为 l/r；冻结图像时刻的参考由选点响应返回 |
+| GET `/api/gripper/references` | 夹爪表面模型点、虚拟中点和来源 |
+| POST `/api/endpoint/preview` | 绝对/相对目标的 IK 与路径预览；`ik_only:true` 只计算、禁止执行 |
+| POST `/api/control/endpoint` | 执行有效预览，JSON：`{"plan_id":"...","confirmed":true,"speed_scale":0.01}`；需控制租约及对应手臂上电 |
+| GET `/api/endpoint/last-report` | 最近末端动作的反馈、实际到位检查与诊断 |
 
 上电/下电/点动返回 HTTP 202 和 job，不代表动作完成。必须轮询 job 至 `succeeded`，或检查网页最终结果。STOP 的 202 只代表请求已接收，应继续检查 `control.stopping=false`、`powered_mask=0`；如果失败会显示 `last_error`。软件停止不能替代物理急停，夹爪也不在该停止功能的保证范围内。
 
@@ -164,13 +177,15 @@ v1.1.2 补齐 ROS → 厂家 SDK 的单点运动心跳：运动 guard 每 200 ms
 
 ## 5. 相机配置
 
-重启后如果缺少两路腕相机话题，在机器人端运行已有脚本（不会移动机器人）：
+重启后如果缺少两路腕相机持续数据，先核对真实序列号和命名空间，确认设备没有被其他进程占用，再在机器人端运行已有脚本（不会移动机器人）：
 
 ```bash
 bash /home/user/robot_smoke/start_discovered_cameras.sh
 ```
 
-可在服务启动前设置 `INEX_CAMERAS_JSON` 为恰好含 `head`、`wrist_a`、`wrist_b` 的 JSON 对象。每项需要 `label` 与 `topic`。默认 A 为右腕、B 为左腕；也可替换为其他彩色 Image 话题。支持 rgb8、bgr8、rgba8、bgra8、mono8。此 demo 不传深度图。
+可在服务启动前设置 `INEX_CAMERAS_JSON` 为恰好含 `head`、`wrist_a`、`wrist_b` 的 JSON 对象。每项需要 `label` 与 `topic`。默认 A 为右腕、B 为左腕；也可替换为其他彩色 Image 话题。支持 rgb8、bgr8、rgba8、bgra8、mono8。
+
+三路 MJPEG 是彩色概览；头部 RGB-D 由 `/api/perception/head/frame` 单独提供。选点还依赖匹配的 CameraInfo、depth→color 内部 TF、深度单位、完整关节反馈以及 `config/head_extrinsics.yaml`。标定页求解不会自动覆盖此配置，应用新外参见根目录 README 第 5.4 节。
 
 ## 6. 联调验证
 

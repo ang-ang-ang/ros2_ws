@@ -14,6 +14,8 @@ from robot_demo.calibration.core import RobotModel, homogeneous, angle
 from robot_smoke.joint_control_core import PARTS
 
 ROOT=Path(__file__).resolve().parent.parent
+MAX_ENDPOINT_DISTANCE_MM=300
+MAX_PATH_EXCURSION_MM=MAX_ENDPOINT_DISTANCE_MM+20
 
 
 def load_model(settings):
@@ -63,7 +65,8 @@ class EndpointPlanner:
             target_tcp=xyz if mode=='absolute' else start_tcp+(T[:3,:3]@xyz if relative_frame=='tool' else xyz)
             distance=float(np.linalg.norm(target_tcp-start_tcp))
             if np.max(np.abs(target_tcp))>3:raise ValueError('目标超出基座 ±3 m 的演示计算范围')
-            if not ik_only and distance>.1000001:raise ValueError(f'本次 TCP 位移 {distance*1000:.1f} mm 超过 100 mm，请分步预览，或选择“只算 IK”')
+            if not ik_only and distance*1000>MAX_ENDPOINT_DISTANCE_MM+1e-4:
+                raise ValueError(f'本次 TCP 位移 {distance*1000:.1f} mm 超过 {MAX_ENDPOINT_DISTANCE_MM} mm，请分步预览，或选择“只算 IK”')
             if not ik_only and Rotation.from_matrix(T[:3,:3].T@rotation).magnitude()>np.radians(10)+1e-8:
                 raise ValueError('本次姿态变化超过 10°，请分步调整')
             target=homogeneous(rotation,target_tcp-rotation@offset);seed=np.radians(p['degrees'])
@@ -92,7 +95,8 @@ class EndpointPlanner:
             path=[]
             for alpha in np.linspace(0,1,21):
                 f=fk(seed+alpha*(q-seed));tcp=f[:3,3]+f[:3,:3]@offset
-                if not ik_only and np.linalg.norm(tcp-start_tcp)>.12:raise ValueError('关节 PTP 中间 TCP 偏移超过 120 mm')
+                if not ik_only and np.linalg.norm(tcp-start_tcp)*1000>MAX_PATH_EXCURSION_MM:
+                    raise ValueError(f'关节 PTP 中间 TCP 偏移超过 {MAX_PATH_EXCURSION_MM} mm')
                 path.append((tcp*1000).tolist())
             plan={'id':uuid4().hex,'part':part,'created_monotonic':time.monotonic(),'expires_seconds':45,
                 'start_positions_rad':q0,'start_deg':p['degrees'],'target_deg':np.degrees(q).tolist(),

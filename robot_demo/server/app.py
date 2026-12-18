@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .backends import MockBackend, create_ros_backend
 from .control import Controller, ControlError
 from .settings import Settings
+from .endpoint import MAX_ENDPOINT_DISTANCE_MM, MAX_PATH_EXCURSION_MM
 
 STATIC = Path(__file__).resolve().parent.parent / 'static'
 PartKey = Literal['l', 'r', 'b', 'h']
@@ -155,7 +156,8 @@ def create_app(settings=None, backend_factory=None):
                 'perception_error':app.state.controller.backend.perception_error,
                 'endpoint_available':app.state.controller.backend.endpoint is not None,
                 'endpoint_error':app.state.controller.backend.endpoint_error,
-                'endpoint_max_distance_mm':100,'endpoint_max_rotation_deg':10,
+                'endpoint_max_distance_mm':MAX_ENDPOINT_DISTANCE_MM,'endpoint_max_path_excursion_mm':MAX_PATH_EXCURSION_MM,
+                'endpoint_max_rotation_deg':10,
                 'tool_reference':'URDF 法兰原点；link7 → flange 的 110.5 mm 已计入 FK。模型未定义抓取 TCP，偏移默认 0。'}
 
     @app.get('/api/state', dependencies=api)

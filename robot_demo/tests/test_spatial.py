@@ -125,11 +125,37 @@ def test_stale_start_expiry_limits_and_bad_input_prevent_motion(client):
     with pytest.raises(ValueError,match='姿态变化'):b.endpoint.validate(p['id'])
     p=preview(client);b.endpoint.plans[p['id']]['created_monotonic']-=46
     with pytest.raises(ValueError,match='45 秒'):b.endpoint.validate(p['id'])
-    for extra in ({'xyz_mm':[101,0,0]},{'rpy_deg':[0,0,180]},{'tcp_offset_mm':[0,0,501]}):
+    for extra in ({'xyz_mm':[301,0,0]},{'rpy_deg':[0,0,180]},{'tcp_offset_mm':[0,0,501]}):
         assert client.post('/api/endpoint/preview',json={'part':'l','xyz_mm':[0,0,0],**extra}).status_code==422
     assert client.post('/api/endpoint/preview',json={'part':'b','xyz_mm':[0,0,0]}).status_code==422
     assert client.post('/api/endpoint/preview',json={'part':'l','xyz_mm':[True,0,0]}).status_code==422
     assert b.owned is None
+
+
+@pytest.mark.parametrize('mode,frame,delta',[('relative','base',[300,0,0]),('relative','tool',[0,0,300]),
+    ('relative','base',[0,100.1,0]),('relative','base',[0,0,299.9]),('absolute','base',[300,0,0])])
+def test_30cm_boundary_reaches_ik_but_over_limit_rejected_before_ik(client,monkeypatch,mode,frame,delta):
+    backend=client.app.state.controller.backend;planner=backend.endpoint
+    state,T,current=planner.measured('l')
+    monkeypatch.setattr(planner,'measured',lambda *a:(state,T,current))
+    monkeypatch.setattr(backend.settings,'backend','ros')
+    called=[]
+    def solve(*args):
+        called.append(True)
+        raise RuntimeError('test IK reached')
+    monkeypatch.setattr(backend,'native_ik',solve,raising=False)
+    xyz=np.array(delta,dtype=float)
+    if mode=='absolute':xyz+=np.array(current['xyz_mm'])
+    with pytest.raises(RuntimeError,match='IK reached'):planner.preview('l',mode,xyz.tolist(),frame,[0,0,0])
+    assert len(called)==1
+    with pytest.raises(ValueError,match='超过 300 mm'):planner.preview('l','relative',[300.001,0,0],'base',[0,0,0])
+    assert len(called)==1 and backend.owned is None
+
+
+def test_endpoint_limit_is_published_for_clients(client):
+    config=client.get('/api/config').json()
+    assert config['endpoint_max_distance_mm']==300
+    assert config['endpoint_max_path_excursion_mm']==320
 
 
 def test_stop_cancels_endpoint_and_preserves_failure_report(client):

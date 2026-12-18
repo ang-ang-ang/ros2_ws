@@ -8,7 +8,7 @@
 
 ## 1. 打开与启动
 
-当前默认经网线直连机器人 `192.168.10.10`，电脑有线 IP 为 `192.168.10.20/24`。2026-12-17 已部署并启动 v1.1 自动标定服务；当前三路相机和 8000 控制服务均已启动。已完成真实数据读取和无运动轨迹预览，尚未执行真机自动运动/采集。服务监听机器人 `127.0.0.1:8001`。电脑经 SSH 转发后打开 **http://127.0.0.1:8001/**。网页使用原控制页相同的 API 密钥。
+默认经网线直连机器人 `192.168.10.10`，电脑有线 IP 为 `192.168.10.20/24`。服务监听机器人 `127.0.0.1:8001`，电脑经 SSH 转发后打开 **http://127.0.0.1:8001/**，使用原控制页相同的 API 密钥。机器人重启后应重新检查驱动、相机和 8000/8001，不能依据历史部署记录假定它们仍在线。完整启动与交接流程见[根目录 README](../../README.md)；当前头部外参会话见本页开头及 [WEB_EXTRINSICS.md](WEB_EXTRINSICS.md)。
 
 电脑重连：
 
@@ -23,11 +23,12 @@ bash robot_demo/connect_calibration.sh
 cat /home/test/ros2_ws/robot_demo/.api-token-robot
 ```
 
-机器人重启后，先检查头部驱动已启动，并启动两台腕相机。若 8000 控制服务未启动，先在一个 SSH 终端启动它，再在另一个 SSH 终端启动标定服务；保持这两个终端运行，再在电脑建立转发：
+机器人重启后，先检查三路相机持续数据。仅在对应腕流缺失且设备未被其他进程占用时运行辅助相机脚本。若 8000 未启动，先在一个 SSH 终端启动，再在另一个终端启动标定服务；保持终端运行，再在电脑建立转发：
 
 ```bash
 ssh user@192.168.10.10
 cd /home/user/inex_fastapi_demo
+# 仅当对应腕流缺失且设备未被占用时运行
 bash /home/user/robot_smoke/start_discovered_cameras.sh
 # 终端 1：仅在 8000 尚未运行时启动控制服务
 bash robot_demo/run_robot.sh
@@ -54,10 +55,11 @@ bash robot_demo/deploy_calibration.sh
 
 ```bash
 cd /home/test/ros2_ws
-bash robot_demo/run_calibration_mock.sh --port 8011
+# 另一个电脑终端先启动：bash robot_demo/run_mock.sh --port 8010
+bash robot_demo/run_calibration_mock.sh --port 8011 --control-url http://127.0.0.1:8010
 ```
 
-打开 `http://127.0.0.1:8011/`，密钥读取 `robot_demo/.api-token`。Python 3.11+ 电脑首次启动会按 `requirements-local.txt` 安装依赖。页面顶部和图像均有 MOCK 标记；“换一个模拟姿态”用于练习完整采集和求解流程，在真机后端被禁止。模拟与真机数据分目录保存，禁止混用。
+打开 `http://127.0.0.1:8011/`，密钥读取 `robot_demo/.api-token`。自动流程的 `--control-url` 须指向同后端的 mock 控制服务，避免沿用 8000 真机转发。Python 3.11+ 电脑首次启动会按 `requirements-local.txt` 安装依赖。页面顶部和图像均有 MOCK 标记；“换一个模拟姿态”用于练习完整采集和求解流程，在真机后端被禁止。模拟与真机数据分目录保存，禁止混用。
 
 ## 3. 功能
 
@@ -179,6 +181,8 @@ B_T_board = B_T_G(q) × G_T_C × C_T_board
 
 先在独立感知程序加载候选并做实际任务验证，保留现有参数备份。应用 TF 前应把安装参考→光学系标定结果与相机已有内部 TF 换算成安装桥接，避免给 optical child 重复指定父帧；程序不会自动应用。
 
+8001 求解不会自动更新 8000 使用的 `robot_demo/config/head_extrinsics.yaml`。更新时需保留该文件的完整感知配置结构，核对 CameraInfo、深度单位、相机身份和运动学指纹；不能只用安装矩阵候选 YAML 覆盖。备份、部署和重启条件见根目录 README 第 5.4 节。
+
 ## 7. 接口与测试
 
 交互式 API 文档：`http://127.0.0.1:8001/docs`。API 使用现有 Bearer 密钥，网页登录采用 HttpOnly cookie 和同源访问。
@@ -207,7 +211,7 @@ B_T_board = B_T_G(q) × G_T_C × C_T_board
   --out robot_demo/artifacts/calibration_browser_check
 ```
 
-v1.0 只读/手动标定测试证据：`../artifacts/calibration_workbench_20261216/`；v1.1 自动测试证据：`../artifacts/automatic_calibration_20261216/`。已检查真实三路彩色/深度、静止时间匹配、离线 FK 对厂家只读 FK、模拟图像端到端内参/手眼/深度。尚未用现场棋盘完成真实多姿态采集，因此没有宣称新实机标定参数或任务精度已通过验收。
+早期 v1.0 只读/手动测试证据：`../artifacts/calibration_workbench_20261216/`；v1.1 自动测试证据：`../artifacts/automatic_calibration_20261216/`。这些记录对应当时的三路图像/深度、时间匹配、FK 核对和 mock 端到端验证。后续已完成头部实机多姿态采集和 J3 修正候选求解，见 [WEB_EXTRINSICS.md](WEB_EXTRINSICS.md)；候选通过不等于任务绝对精度验收通过。历史原图和测试夹具不随 Git 克隆交付，需从数据备份恢复。
 
 ## 8. 常见提示
 

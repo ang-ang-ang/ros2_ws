@@ -1,152 +1,561 @@
-# F1 机器人开发与联调工作区
+# F1 机器人开发、控制与相机标定工作区
 
-本项目用于 F1 机器人的 ROS 2 接入、状态读取、关节与夹爪控制、相机图像查看及标定，同时保存机器人 URDF 和网格资产。本地项目根目录为 `/home/test/ros2_ws`。
+本仓库用于 F1 / iNex 机器人的 ROS 2 接入、全身关节控制、腰腿联动抬升、RGB-D 感知选点、手臂末端 IK 控制，以及头部和腕部相机标定。同时保存机型 URDF、网格资产、命令行联调工具和测试记录。
 
-## 1. 机器人连接信息
+**交接基线：2026-12-18。** 默认网线直连：电脑 `192.168.10.20`，机器人 `192.168.10.10`。机器人运行硬件驱动和两个 FastAPI 服务，电脑运行浏览器、Python client 和 SSH 转发。本地默认目录为 `/home/test/ros2_ws`；下文区分“电脑端”和“机器人端”。
 
-| 项目 | 信息 |
+第一次接手，建议按 **网络连接 → 检查 ROS 与相机 → 启动 8000/8001 → 电脑建立转发 → 只读检查 → 小步控制 → 标定与感知验证** 的顺序操作。已有部署可从[开机与服务启动](#3-从开机到网页连接)开始；换电脑先读[网络与登录](#2-设备网络与登录信息)。
+
+## 目录
+
+- [1. 仓库结构与设备上的目录](#1-仓库结构与设备上的目录)
+- [2. 设备、网络与登录信息](#2-设备网络与登录信息)
+- [3. 从开机到网页连接](#3-从开机到网页连接)
+- [4. 控制台操作](#4-控制台操作8000)
+- [5. 相机标定工作台](#5-相机标定工作台8001)
+- [6. API 与 Python client](#6-api-与-python-client)
+- [7. 命令行工具与本地模拟](#7-命令行工具与本地模拟)
+- [8. 开发、部署与验证](#8-开发部署与验证)
+- [9. 数据、备份与交接清单](#9-数据备份与交接清单)
+- [10. 常见故障](#10-常见故障)
+- [11. 详细文档索引](#11-详细文档索引)
+
+## 1. 仓库结构与设备上的目录
+
+### 1.1 本地目录
+
+| 目录或文件 | 主要功能与修改入口 |
 | --- | --- |
-| 机器人 | F1 |
-| 网络环境 | **网线直连（默认）** |
-| 电脑有线网卡 | `enp4s0` |
-| 电脑有线 IP | `192.168.10.20/24`，不设默认网关 |
-| 机器人 IP | `192.168.10.10` |
-| SSH 用户名 | `user` |
-| SSH 登录地址 | `user@192.168.10.10` |
-| SSH 密码 | `1` |
+| `robot_demo/` | 主要应用：FastAPI 控制服务、HTML 控制台、Python client、标定工作台及部署脚本 |
+| `robot_demo/server/` | 8000 后端。`app.py` 定义 API；`backends.py` 接 ROS/mock；`control.py` 管租约、心跳和动作；`waist.py` 做抬升；`endpoint.py` 做末端 IK；`perception.py` 做 RGB-D 选点；`gripper.py` 计算夹爪参考点 |
+| `robot_demo/static/` | 8000 网页。`index.html` 为页面；`app.js` 为状态/关节控制；`spatial.js` 为感知、末端与夹爪对比；CSS 为样式 |
+| `robot_demo/client/receiver.py` | Python HTTP/WebSocket 客户端；命令行默认只接收状态和保存三路 JPEG |
+| `robot_demo/calibration/` | 独立 8001 服务。`sources.py` 取图像/反馈；`engine.py` 管会话和求解；`core.py` 做数值计算；`automation.py` 自动运动采集；`server.py` 定义 API；`web/` 为页面 |
+| `robot_demo/calibration/profiles/` | 反馈轴到 URDF 的标定运动学映射。`f1_head.yaml` 对头部 J3 反号，受 URDF SHA256 约束 |
+| `robot_demo/config/` | 当前感知使用的 `head_extrinsics.yaml`、夹爪模型参考点 `gripper_references.json` 及参考点生成脚本 |
+| `robot_demo/models/` | 应用自带的 F1/腰部 URDF 和关节分组配置；与真机运行模型核对后使用 |
+| `robot_demo/driver_patch/` | ROS 驱动单点运动心跳桥接补丁；新装驱动时需核查，现有机器人已部署 |
+| `robot_demo/systemd/` | **电脑端** SSH 隧道用户服务模板，不包含机器人 API 的开机自启配置 |
+| `robot_demo/tests/`、`robot_demo/calibration/tests/` | 数值、API 和浏览器测试。浏览器运动测试限定 mock；部分标定测试依赖另行交接的历史样本 |
+| `robot_demo/docs/` | 操作说明、相机参数指南及文档生成脚本。带日期的说明反映当时版本，当前流程以本 README 和专题说明为准 |
+| `robot_demo/calibration_data/` | 标定会话、原图和求解结果；按 `ros/`、`mock/` 分开，**不进入 Git** |
+| `robot_demo/artifacts/`、`robot_demo/captures/` | 验证证据、抬升/末端动作报告和 client 图像输出，**不进入 Git** |
+| `robot_smoke/` | 独立 CLI：状态检查、手动关节/夹爪控制、腰腿抬升、相机启动。与 8000 共用硬件控制进程锁 |
+| `robot_smoke/reports/`、`robot_smoke/artifacts/` | 历史验收报告、采样和运动诊断，内容大多被 Git 忽略，需单独备份 |
+| `huaqin_20260924/urdf/`、`huaqin_20260924/meshes/` | 本地整机 URDF 与 STL，包括左右夹爪上下两片夹指网格 |
+| `src/realsense-ros/` | 本地 RealSense ROS 驱动，以 Git 子模块条目记录。当前仓库没有配套 `.gitmodules`，新克隆需向维护者取得对应源码/版本，不能假定递归克隆就完整 |
+| `build/`、`install/`、`log/` | 本地 ROS 工作区生成物，不是应用源码，不进入 Git |
+| `.venv-robot-demo/` | 当前电脑 Python 开发环境，不进入 Git；新电脑需重建 |
+| `iNex ROS2 使用手册_V1.1.0.pdf` | 厂家接口参考手册；实际支持情况还需结合驱动和联调记录 |
 
-电脑通过网线直连机器人；有线连接配置为 `f1-wired`，固定地址 `192.168.10.20/24`、自动连接，Wi-Fi 可继续用于上网。可以先检查连通性，再登录机器人：
+本地工作区与机器人端工作区是独立副本，修改不会自动同步。仅使用 SSH 网页控制时，电脑不需要先编译 `src/`，也不需要安装完整 ROS。
+
+### 1.2 机器人端路径
+
+以下路径均在 **SSH 登录机器人后** 访问：
+
+| 机器人路径 | 用途 |
+| --- | --- |
+| `/home/user/inex_fastapi_demo` | 应用部署根目录，包含 `robot_demo/`、部分 `robot_smoke/` 工具和应用数据 |
+| `/home/user/workspace/inex_ros` | iNex ROS 2 控制驱动、接口源码及编译结果；8000/8001 启动脚本加载此处 `install/setup.bash` |
+| `/home/user/workspace/camera/ros2_ws` | 相机 ROS 2 源码和编译结果，包含腕部 RealSense 驱动 |
+| `/home/user/workspace/camera/OrbbecSDK_ROS2` | 头部 Orbbec 相机驱动工作区 |
+| `/home/user/workspace/f1` | 厂家启动脚本使用的另一工作区，勿与本应用混淆 |
+| `/home/user/f1_rokae_teleop` | 仿真项目，包含 URDF 和配套资产 |
+| `/home/user/robot_smoke` | 独立部署的 CLI、相机启动工具及部分历史记录 |
+| `/opt/inex/config/robot/robot_model.yaml` | 控制器机型分组/有效轴数配置 |
+| `/opt/inex/config/robot/huaqin_20260924/urdf/huaqin_20260924.urdf` | 真机整机 URDF，标定与末端运动学核对的模型来源 |
+
+## 2. 设备、网络与登录信息
+
+### 2.1 默认有线直连
+
+| 项目 | 当前值 |
+| --- | --- |
+| 机器人 SSH | **`user@192.168.10.10`** |
+| SSH 密码 | **`1`** |
+| 电脑有线接口 / 地址 | `enp4s0` / `192.168.10.20/24` |
+| 电脑 NetworkManager 配置 | `f1-wired`，自动连接，不设默认网关与 DNS；Wi-Fi 可继续上网 |
+| 机器人调试有线接口 | `enP3p1s0f3` / `192.168.10.10/24` |
+| 机器人内部网络 | `enP3p1s0f1` / `192.168.127.170/24`，原连接名 `agv-static`；ROS/DDS 依赖此网络，需保留 |
+| 历史无线地址 | IDT 局域网下 `user@192.168.152.119`，密码 `1`；保留供历史记录对应，后续默认走有线 |
+
+电脑端检查：
 
 ```bash
+ip -br address
+ip route get 192.168.10.10
 ping -c 3 192.168.10.10
 ssh user@192.168.10.10
 ```
 
-如需在此电脑重新应用有线配置，执行 `bash robot_demo/configure_wired.sh`，按提示输入电脑管理员密码。配置脚本仅调整指定有线口，无需关闭 Wi-Fi。
+预期路由经 `enp4s0`，源地址为 `192.168.10.20`。本电脑重应用持久化配置可执行 `bash robot_demo/configure_wired.sh`，按提示完成本机 sudo 认证。**脚本指定了 `enp4s0`，换电脑先用 `ip -br link` 核实并修改接口名**，再配置同网段地址。完整网络说明见 [WIRED_CONNECTION.md](robot_demo/WIRED_CONNECTION.md)。
 
-出现 SSH 密码提示时输入 `1`。SSH 密码与下文网页使用的 API 访问密钥是两项不同的凭据。
+### 2.2 SSH 与网页认证
 
-## 2. 真机上的重要目录
+SSH 密码用于登录 Linux；网页使用独立的 **API token**，不能在网页登录框里填 `1`。
 
-以下路径均位于机器人上，需 SSH 登录后访问：
-
-| 路径 | 用途 |
+| 凭据文件 | 所在设备与用途 |
 | --- | --- |
-| `/home/user/workspace/camera/ros2_ws` | 真机 ROS 2 工作区，包含源码及编译结果 |
-| `/home/user/f1_rokae_teleop` | 仿真相关项目，包含机器人 URDF 及配套资产 |
-| `/home/user/inex_fastapi_demo` | 已部署的 FastAPI 机器人控制与相机标定程序 |
-| `/home/user/robot_smoke` | 真机状态检查、手动控制及相机启动等联调工具 |
+| `/home/user/inex_fastapi_demo/robot_demo/.api-token` | 机器人端认证密钥，8000/8001 默认共用 |
+| `robot_demo/.api-token-robot` | 电脑连接脚本从机器人下载的密钥副本 |
+| `robot_demo/.api-token` | 电脑本地 mock 密钥，与真机密钥区分 |
 
-进入真机 ROS 2 工作区并加载编译后的环境：
+本电脑已有 `ssh f1` 别名和专用 SSH 密钥。换电脑可先直接使用 `ssh user@192.168.10.10`；如需自动隧道，应在新电脑创建自己的 SSH 密钥，将公钥安装到机器人，并在 `~/.ssh/config` 配置 `Host f1`、`HostName 192.168.10.10`、`User user` 和相应 `IdentityFile`。不要复制旧电脑私钥到仓库。
 
-```bash
-# 在机器人 SSH 终端中执行
-cd /home/user/workspace/camera/ros2_ws
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
+## 3. 从开机到网页连接
 
-# 查看当前运行的节点与话题
-ros2 node list
-ros2 topic list
+### 3.1 服务分工和启动顺序
+
+```mermaid
+flowchart LR
+    PC[电脑浏览器 / Python client] --> Tunnel[电脑 SSH 转发 8000 / 8001]
+    Tunnel --> Control[机器人 8000 控制服务]
+    Tunnel --> Calib[机器人 8001 标定服务]
+    Calib -->|自动采集复用控制租约| Control
+    Control --> Driver[iNex ROS 2 驱动]
+    Driver --> Hardware[F1 机器人]
+    Cameras[头部与两腕相机 ROS 驱动] --> Control
+    Cameras --> Calib
 ```
 
-查看仿真项目及模型资产：
-
-```bash
-# 在机器人 SSH 终端中执行
-cd /home/user/f1_rokae_teleop
-ls
-```
-
-具体启动方式以对应项目内的说明和 launch 文件为准。
-
-## 3. 本地项目目录
-
-| 目录 | 内容 |
-| --- | --- |
-| `src/` | 本地 ROS 2 源码，当前包含 RealSense ROS 驱动 |
-| `build/`、`install/`、`log/` | 本地 ROS 2 工作区的构建、安装及日志目录 |
-| `robot_demo/` | FastAPI server、Python client、HTML 机器人控制界面 |
-| `robot_demo/calibration/` | 相机标定服务、网页、采集与求解代码 |
-| `robot_demo/docs/` | 机器人操作说明、相机参数与标定指南 |
-| `robot_smoke/` | 状态检查、手动关节与夹爪控制、腰部抬升工具及验收报告 |
-| `huaqin_20260924/` | 本地机器人 URDF 与 STL 网格资产 |
-
-本地 `/home/test/ros2_ws` 与真机 `/home/user/workspace/camera/ros2_ws` 是两台设备上的独立工作区，文件修改不会自动同步。
-
-## 4. 网页控制与状态查看
-
-控制服务和标定服务运行在机器人上，电脑通过 SSH 端口转发访问。
-
-| 页面 | 电脑访问地址 | 功能 |
+| 层级 | 现有入口 | 自启情况 |
 | --- | --- | --- |
-| 机器人控制页 | <http://127.0.0.1:8000/> | 实时关节角度、状态、三路图像、关节步进和腰部整体抬升 |
-| 相机标定页 | <http://127.0.0.1:8001/> | 棋盘采集、内参验证与拟合、安装外参/手眼、深度验证及自动采样 |
+| 机器人基础控制 / ROS 驱动 | 厂家 `inex.service`、`inex_ros.service` | 使用厂家原有配置，本仓库未重建 |
+| 机器人相机 | 厂家 `f1_startup.service`；缺少有效腕流时使用相机辅助脚本 | 厂家原服务存在；辅助腕流不能假定重启后仍在 |
+| 机器人控制 API / 页面 | `run_robot.sh`，8000 | **本仓库未配置自启，机器人重启后需启动** |
+| 机器人标定 API / 页面 | `run_calibration_robot.sh`，8001 | **本仓库未配置自启，机器人重启后需启动** |
+| 电脑 SSH 双端口转发 | `inex-f1-tunnel.service` 或两个 `connect_*.sh` | 本电脑已安装用户服务；新电脑需另行安装 |
 
-机器人端服务已运行时，在电脑的两个终端中分别执行：
+**电脑隧道自动重连不等于机器人端 API 已启动。** `/tmp/` 中旧 PID 文件也不能当成持久服务配置。
+
+### 3.2 步骤一：开机、连接并检查 ROS
+
+按现场操作规程开机、连接网线，确认运动空间和急停条件。电脑 ping 通后 SSH 登录。在机器人上先检查已有进程，避免重复启动：
 
 ```bash
-# 电脑终端 1：控制页转发
-cd /home/test/ros2_ws
-bash robot_demo/connect_robot.sh
+# 机器人端
+systemctl status inex.service inex_ros.service f1_startup.service --no-pager
+ip -br address
+ss -ltnp '( sport = :8000 or sport = :8001 )'
+source /opt/ros/jazzy/setup.bash
+source /home/user/workspace/inex_ros/install/setup.bash
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ros2 topic echo /inex/system_status --once
+ros2 topic echo /inex/joint_states --once
+ros2 service type /inex/send_single_point_heartbeat
 ```
 
+预期系统状态和关节都有新反馈，运动心跳桥接服务可发现。`echo --once` 没有数据会一直等待，可按 Ctrl+C 退出排查。服务名存在仅说明发现了接口，不代表反馈链路正常。若 SSH 通而 ROS 全无数据，优先检查机器人内部 `192.168.127.170` 地址，见[故障表](#10-常见故障)。
+
+若确认只是厂家控制服务未启动，且已结束所有控制/自动采集、机器人处于现场允许启动驱动的状态，可在机器人执行：
+
 ```bash
-# 电脑终端 2：标定页转发
-cd /home/test/ros2_ws
-bash robot_demo/connect_calibration.sh
+sudo systemctl start inex.service inex_ros.service
 ```
 
-本电脑已安装 `inex-f1-tunnel.service` 用户服务，登录后自动建立两路有线转发并在断线后重试。该服务运行时，上述脚本会直接显示访问地址；其他电脑使用前台转发时，需保持终端运行。完整网络和服务配置见 [有线直连说明](robot_demo/WIRED_CONNECTION.md)。网页登录所需 API 密钥可在电脑终端查看：
+之后重新检查状态和反馈。若为 failed，先用 `journalctl -u inex_ros.service -n 100 --no-pager` 查看原因；不要反复重启正在控制机器人的驱动。
+
+### 3.3 步骤二：检查并补齐三路相机
+
+相机身份和应用期望话题如下，**A 是右腕，B 是左腕**：
+
+| 页面名称 | 型号 / 序列号 | 彩色话题 | 深度话题 |
+| --- | --- | --- | --- |
+| 头部 | Gemini 335Lg / `CPBJ463000B6` | `/camera/head/color/image_raw` | `/camera/head/depth/image_raw` |
+| 右腕 A | D405 / `260322274065` | `/camera/d405_260322274065/color/image_raw` | `/camera/d405_260322274065/depth/image_rect_raw` |
+| 左腕 B | D405 / `260322276369` | `/camera/d405_260322276369/color/image_raw` | `/camera/d405_260322276369/depth/image_rect_raw` |
+
+先在已加载 ROS 的机器人终端执行 `ros2 topic list`，并用 `ros2 topic hz <上表中的话题>` 确认有持续数据；检查后 Ctrl+C 退出。`f1_startup.service` 为 active 不保证序列号和命名空间正确，厂家旧腕相机配置曾使用其他序列号。
+
+若厂家相机服务未运行，且确认没有手动相机进程占用设备，可先执行 `sudo systemctl start f1_startup.service`，再按真实序列号检查三路数据；不要同时启动多套进程。
+
+若期望的两路腕流确实缺失，且没有其他进程占用对应设备，可运行：
 
 ```bash
-cat /home/test/ros2_ws/robot_demo/.api-token-robot
+# 机器人端；两路腕相机，后台运行，不产生机器人运动
+bash /home/user/robot_smoke/start_discovered_cameras.sh
 ```
 
-机器人重启后，如果服务尚未运行，在两个机器人 SSH 终端中分别启动：
+若此独立部署路径缺失，可从本仓库取得同名脚本 `robot_smoke/start_discovered_cameras.sh`。它加载机器人相机工作区，按真实序列号启动彩色/深度流；脚本只识别自己记录的 PID，不能替代检查其他相机进程。
+
+头部由厂家启动脚本运行。仅当头部驱动未运行且设备未被占用时，可在单独机器人终端手动启动：
 
 ```bash
-# 机器人终端 1：控制服务
+source /opt/ros/jazzy/setup.bash
+source /home/user/workspace/camera/OrbbecSDK_ROS2/install/setup.bash
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ros2 launch orbbec_camera head_gemini330.launch.py
+```
+
+不要对同一设备同时运行厂家进程和手动 launch。**先启动相机，再启动标定服务**，以便读取本次 SDK 深度单位和正常的图像时间戳。
+
+### 3.4 步骤三：机器人端分别启动 8000 / 8001
+
+若端口已有应用监听，先复用，不重复启动。否则打开两个 SSH 终端：
+
+```bash
+# 机器人终端 A：控制服务，保持运行
 cd /home/user/inex_fastapi_demo
 bash robot_demo/run_robot.sh
 ```
 
 ```bash
-# 机器人终端 2：标定服务
+# 机器人终端 B：标定服务，保持运行
 cd /home/user/inex_fastapi_demo
 bash robot_demo/run_calibration_robot.sh
 ```
 
-查看状态和图像不会自动上电；运动需要在页面接管控制或确认自动采样。自动采样需先通过轨迹预览，运行期间保持标定页在前台及网络连接稳定。心跳超时会停止并释放控制，不会自动恢复运动；关节起始姿态变化后应重新预览。
+脚本加载 ROS Jazzy、iNex `install` 和 CycloneDDS，使用机器人 `robot_demo/.venv`。首次创建环境会安装依赖，需可访问软件源。机器人已有系统 OpenCV / SciPy / PyYAML / rclpy；**不要用电脑的 `opencv-python-headless` 安装流程覆盖机器人系统 OpenCV**。
 
-## 5. 相机与标定板
+默认监听机器人 `127.0.0.1:8000` 与 `127.0.0.1:8001`，通过隧道访问。首次只读联调可把控制命令改为 `bash robot_demo/run_robot.sh --read-only`，此时运动被禁用。两个服务各使用单进程，硬件服务不使用 `--reload` 或多 workers。
 
-| 页面名称 | 相机 | 序列号 |
-| --- | --- | --- |
-| 头部相机 | Gemini 335Lg | `CPBJ463000B6` |
-| 右腕相机（A） | RealSense D405 | `260322274065` |
-| 左腕相机（B） | RealSense D405 | `260322276369` |
+上述是前台启动，终端关闭会影响进程；长期托管需另配机器人端服务管理，不能依赖电脑的隧道 unit。不要在旧进程仍存活时再开第二个控制服务。
 
-现有棋盘格标定板为 **8 × 5 个内角点，方格边长 100 mm**。内角点数量与格子数量不同，创建标定会话时按内角点填写。
+### 3.5 步骤四：电脑建立转发、登录
 
-## 6. 本地 URDF 与夹爪资产
+在电脑两个终端分别运行：
 
-整机模型描述为 [huaqin_20260924.urdf](huaqin_20260924/urdf/huaqin_20260924.urdf)，网格位于 [meshes/](huaqin_20260924/meshes/)。夹爪对应文件如下：
+```bash
+# 电脑终端 A
+cd /home/test/ros2_ws
+bash robot_demo/connect_robot.sh
+```
 
-| 所属 | 两片夹指网格 |
+```bash
+# 电脑终端 B
+cd /home/test/ros2_ws
+bash robot_demo/connect_calibration.sh
+```
+
+脚本默认连接 `user@192.168.10.10`，获取真机 API token 并转发端口。前台隧道需保持终端运行；若本电脑 `inex-f1-tunnel.service` 已运行，脚本只更新密钥并显示地址，不重复绑定端口。
+
+| 电脑地址 | 用途 |
 | --- | --- |
-| 右手 | [R_D_Claw_Link.STL](huaqin_20260924/meshes/R_D_Claw_Link.STL)、[R_U_Claw_Link.STL](huaqin_20260924/meshes/R_U_Claw_Link.STL) |
-| 左手 | [L_D_Claw_Link.STL](huaqin_20260924/meshes/L_D_Claw_Link.STL)、[L_U_Claw_Link.STL](huaqin_20260924/meshes/L_U_Claw_Link.STL) |
+| <http://127.0.0.1:8000/> | 控制台：状态、全身关节、抬升、三路图像、RGB-D、末端 IK 和夹爪参考点 |
+| <http://127.0.0.1:8001/> | 标定：内参、安装外参/手眼、深度验证、自动采样 |
+| <http://127.0.0.1:8000/docs> / <http://127.0.0.1:8001/docs> | 各自的交互式 API 文档 |
 
-本地这份 URDF 中的四个夹爪关节目前为 `fixed`；显示夹爪开合运动需要另外核实并配置运动关节。真机夹爪接口的手动控制说明见下方联调工具文档。
+电脑执行 `cat robot_demo/.api-token-robot`，将内容填入网页登录框。先确认后端为 ROS 真机、22 个有效轴持续更新、三路彩色出图，且没有未结束任务。**页面能打开、健康接口返回成功、机器人反馈就绪，是三项不同检查。**
 
-## 7. 详细文档
+本电脑隧道状态：
 
-- [FastAPI 控制 Demo：部署、启动与 API](robot_demo/README.md)
-- [机器人操作说明 V1.1.2](robot_demo/docs/iNex机器人操作说明_V1.1.2.md)
-- [状态检查、手动关节/夹爪控制与腰部抬升](robot_smoke/README.md)
-- [机器人接口与功能验收报告](robot_smoke/reports/iNex机器人接口与功能验收报告_20261215.md)
-- [相机参数检查与标定指南](robot_demo/docs/iNex相机参数检查与标定指南_20261216.md)
-- [相机标定工作台](robot_demo/calibration/README.md)
-- [网页外参求解步骤与头部 J3 映射](robot_demo/calibration/WEB_EXTRINSICS.md)
-- [感知选点、基座坐标与末端 IK 控制](robot_demo/PERCEPTION_CONTROL.md)
+```bash
+systemctl --user status inex-f1-tunnel.service --no-pager
+journalctl --user -u inex-f1-tunnel.service -n 30 --no-pager
+```
+
+新电脑可在配置好 `ssh f1` 免交互认证后，按 [有线说明](robot_demo/WIRED_CONNECTION.md) 安装 `robot_demo/systemd/inex-f1-tunnel.service`；也可一直使用前台连接脚本。
+
+### 3.6 结束操作与关机
+
+先等动作结束，或点击“停止并下电”，确认分区实际下电、无运行任务，再释放控制。自动标定先停止流程并确认停止完成。保存会话并导出测量记录后，再退出服务、断开隧道，按现场规程关机。断线后不会自动恢复已取消运动；重连要重新检查反馈、接管和预览。
+
+## 4. 控制台操作（8000）
+
+### 4.1 状态与单关节控制
+
+顶部显示控制器状态、反馈时效、有效轴数、上电分区和控制权。有效轴为 **左臂 7 + 右臂 7 + 腰部/躯干 5 + 头部 3 = 22**；角度单位 °，填充轴不显示为可控关节。
+
+1. 确认反馈正常、无其他控制端操作，点击“接管控制”。
+2. 给需要的分区上电，核对实际上电状态。
+3. 设置角度步长 **1～10°**，默认 1°；点击对应关节 `− / ＋`。速度默认 1%，从低速开始。
+4. 等动作完成再发下一条命令；页面不会堆积连续点击产生的动作队列。
+5. 结束时分区下电并释放控制。普通关节动作成功后分区保持上电，便于继续调整。
+
+API token 仅用于认证，运动还需独占租约。网页约每秒续约，租约默认 5 秒失效。控制页切后台/离开会主动释放；反馈异常、心跳超时、模式变化或故障会中断并尝试停止、下电本会话分区。软件停止不等同于物理急停。
+
+### 4.2 腰腿整体抬升
+
+面板高度基于 `base_link` 下 URDF FK，不是外部测距仪读数。**J1～J3 联动**实现竖直升高，保持躯干姿态和 J4/J5；单独调 J4 不能代替整体升高。
+
+1. 接管控制，先让所有分区下电。
+2. 设置额外抬升量 **1～30 cm/次**，默认 5 cm；是从当前姿态再升高的增量，不是目标绝对高度。
+3. 点击“检查抬升路径”，只计算完整请求，不上电。
+4. 预览通过后执行。服务重新校验后自动给躯干上电，每段不超过 5 cm，实际到位后才继续，结束下电。
+
+速度 0.1～2%，默认 1%。输入允许 30 cm 不代表任意姿态都能升高 30 cm；任一段超限则整次拒绝。到位超时取消后续段，不自动放宽门限或重发目标。报告见 `/api/waist/last-report` 和机器人 `robot_demo/artifacts/lifts/`。
+
+最低收拢停靠位可能出现 J1～J3 反馈超出普通软限位，网页会拦截。恢复仅能使用已核实停靠姿态的专用流程，见 [CLI 腰腿说明](robot_smoke/README.md)，不得通过扩大限位、修改零点或随意点动绕过检查。
+
+### 4.3 三路彩色与头部 RGB-D 选点
+
+三路 MJPEG 用于观察，头部概览最大宽 960 px；“感知与末端对齐”另取头部原分辨率 RGB 和配准深度。当前彩色 1280×720、原深度 848×480；使用两路内参和相机内部 depth→color TF 配准，不能按相同原始像素直接取深度。
+
+1. 等“可选点”，点击 RGB 或配准深度图中的实体表面。默认冻结该帧，显示像素、光轴深度、相机坐标和 **base_link XYZ（mm）**。
+2. 点“恢复实时画面”继续。连续测量只测固定像素，不跟踪物体。
+3. 可填写已知点的基座坐标记录误差，结束前“导出测量 JSON”。对比记录暂存在页面内存，刷新前必须导出。
+
+选点使用图像时刻的全身实际关节及已配置头部外参。RGB/深度时间差要求 ≤50 ms、图像/关节 ≤80 ms，静止窗口约 0.4 s、关节变化 ≤0.05°。不满足时可以看图但拒绝输出基座点；快照过期需重新选取。深度伪彩用于观察，不能从颜色反算测量值。
+
+### 4.4 法兰、TCP 与夹爪末端比较
+
+默认显示/控制的是 **URDF 法兰原点**，不等于夹指尖或抓取中心。URDF 的 link7→法兰 +Z 110.5 mm 已计入 FK，不能再次填到 TCP 偏移里。当前没有经实物标定的工具中心点。
+
+“法兰到 TCP 平移”按法兰局部 XYZ 填 mm，每轴 ±500 mm，默认零；只支持平移，方向与法兰一致。另有夹爪 D/U 表面模型点和 M 虚拟中点，供感知对比；选择参考点不会自动修改 TCP 或运动目标。
+
+1. 选择左右臂，选 D 或 U，确认实体表面可见，实际开口与模型相符。
+2. 点击图像中同一实体表面，使用“选点与所选夹爪点比较（同一帧）”。
+3. 记录 `感知 − 同帧模型` 的 ΔXYZ/距离并导出；比较使用同一张图像时刻的关节，避免混用实时反馈。
+
+M 可能位于空气中，禁止用它做深度比较。URDF 夹爪关节为 fixed，模型点不随真实开口变化，CAD/开口/零点误差也会进入差值。有实测标记时可填自定义法兰偏移。**模型参考点不是已标定 TCP，不能单凭模型对比宣称绝对精度通过。** 当前网页没有夹爪开合按钮，实机夹爪命令见 CLI。
+
+### 4.5 手臂绝对/相对末端控制
+
+1. 选择左/右臂，读取法兰/TCP 位姿。绝对 XYZ 在 `base_link` 下、单位 mm；相对 ΔXYZ 可选基座轴或动作开始时的工具轴。
+2. 默认保持当前方向。勾选 RPY 时输入基座下**绝对角度**，单位 °，约定 `Rz(yaw) Ry(pitch) Rx(roll)`，不是姿态增量。
+3. “只算 IK（不执行）”可测试较远目标，结果 `executable=false`；运动前重新做“检查 IK / 预览”。
+4. 审阅关节解、增量和路径示意，接管并给对应手臂上电，确认现场条件后执行已预览目标。
+5. 预览有效 45 秒，参数改变或任一分区反馈变化超过 0.2° 都需重新预览。成功后保持上电，结束主动下电/释放。
+
+**执行上限：单次 TCP 总位移 ≤300 mm（30 cm），不是每轴各 30 cm；姿态变化 ≤10°；每关节变化 ≤min(10°, 服务步长上限)；速度 0.1～2%。** 关节插值检查的中间 TCP 距起点上限 320 mm。即便目标不足 30 cm，也可能因关节增量或限位被拒绝。
+
+调用 SDK IK 后校验 FK、限位和模型一致性，最终执行 **关节 PTP**。21 点路径是关节线性插值的 FK 示意，TCP 不保证直线，也不含环境/自碰撞规划。到位需检查实际反馈，不能以“请求已接收”当完成。
+
+感知选点可“填入绝对目标”，默认额外加 **基座 Z +50 mm**，需核对后预览；这不是物体法向或避障距离。报告见 `/api/endpoint/last-report` 和 `robot_demo/artifacts/endpoint_moves/`。完整定义和误差解释见 [PERCEPTION_CONTROL.md](robot_demo/PERCEPTION_CONTROL.md)。
+
+## 5. 相机标定工作台（8001）
+
+### 5.1 标定对象与准备
+
+棋盘为 **横向 8 × 纵向 5 个内角点，方格边长 100 mm**，共 40 个角点；内角点数不同于格子数。每台相机分别建会话，核对序列号、分辨率、工作类型和棋盘规格，建立后配置锁定。
+
+| 类型 | 采集条件 | 输出与用途 |
+| --- | --- | --- |
+| 彩色内参验证 / 拟合 | 可移动棋盘，覆盖图像四角、距离和倾角 | 验证 CameraInfo，或产生候选 K/D/R/P |
+| 头部安装外参 | 棋盘和底盘固定，多方向移动头部 | `Head_link → head_color_optical_frame` 固定变换 |
+| 左/右腕手眼 | 棋盘和底盘固定，对应手臂改变姿态 | 对应法兰 → 彩色光学系固定变换 |
+| 深度平面 / 尺度 | 平整目标和独立距离基准，核对原始单位 | 噪声、平面误差、应用层尺度/偏置候选 |
+
+棋盘有 180° 角点编号歧义。在固定物理内角点旁做标记，紫色原点必须始终对应它；程序不会自动识别贴纸，必要时反转角点顺序。手眼/安装外参采集中板或底盘移动了，应重新建会话。
+
+### 5.2 手动采集、求解和导出
+
+1. 检查完整检测 **40/40**、清晰无反光，并确认图像/反馈匹配及停稳。
+2. 采训练样本，再切“独立验证”采不同姿态；验证图不参与拟合。内参建议 20～40 + 5～10 张，手眼建议 20～30 + 5～10 张，最低 12 + 3 张，另需满足覆盖和旋转激励。
+3. 内参先验证现有参数，再决定是否拟合；手眼可用 Park 并比较其他方法。检查单张样本、独立验证和固定板残差。
+4. 排除/改分组/反转原点后重新求解，旧结果会过期。
+5. “导出” ZIP，保存原始 PNG、`session.json`、结果和候选 YAML。
+
+`candidate_pass` 只是当前数据和阈值下的候选初筛；固定板一致性不等于绝对定位精度，仍需独立实物和任务距离验证。深度已知距离须从**深度光心沿光轴 Z**量到目标平面，不能以外壳或彩色镜头为基准。
+
+### 5.3 自动采集与标定
+
+1. 在控制台把对应分区调到能完整看到固定棋盘的起点，再全部下电、释放控制。
+2. 标定页建立**空的**彩色内参或安装外参会话，核对棋盘/底盘固定和原点。
+3. 选采样关节：头部 J1～J3，腕部为对应手臂 J5～J7。头部常用起始设置：±10°、逐轴步长 2°、速度 1%、停稳 0.8 s、24 训练 + 6 验证。可用幅度以当前起点预览为准。
+4. 点击“生成轨迹预览（不运动）”，审阅全部目标和步进轨迹。限位余量不足时减小幅度或调整起点，再预览。
+5. 确认工作空间和急停条件并勾选现场确认，再开始。8001 通过 8000 独占租约运动、停稳、保存实际反馈、采集并求解。
+6. **保持发起任务的标定页在前台。切换窗口/标签、最小化、刷新或关闭可能使流程取消。** 异常/停止保留已采样本，不自动续跑，失败也不会自动返程。
+7. 正常完成可沿预览路径返回起点，随后下电/释放并求解。提前取消且样本足够时，可点“用已采样本求解（不运动）”，仍需满足数量和多轴激励。
+
+自动流程仍需人工固定棋盘、检查可见范围和审阅路径，没有环境/自碰撞规划。不能仅凭幅度输入合法直接启动。
+
+### 5.4 当前头部外参与新结果应用
+
+8000 当前使用 [head_extrinsics.yaml](robot_demo/config/head_extrinsics.yaml)，来源 **`head auto ex 1 · J3修正`**，会话 ID `d58a0d063f534b3793976a01f8bdddf3`，第 32 修订。25 训练 + 7 独立验证，Park 方法，验证最大分散约 1.576 mm / 0.124°；这不是实物绝对定位验收结果。早期 `head auto 4` 是历史数据，不应自动替代当前来源。
+
+J1/J2 同号、J3 反号仅用于**标定/感知 FK 的反馈→URDF 映射**，不改变真机命令、反馈零点或软限位。映射绑定 URDF 指纹，换模型必须重核。
+
+**8001 求解成功不会自动更新 8000 外参。** 应用新候选时：
+
+1. 导出并备份原会话/原图，核对 ROS 真机、未过期、序列号和分辨率一致。
+2. 核对 URDF、全身分组和映射版本，用独立验证及实物点检查。
+3. 备份现有 `robot_demo/config/head_extrinsics.yaml`，按其完整结构更新安装矩阵、来源、CameraInfo、深度单位和运动学指纹。`candidate_handeye.yaml` 不一定含感知所需全部字段，不能直接覆盖完整配置。
+4. 无控制租约、全部下电、无动作/自动采集时部署配置并重启 8000；检查 `/api/config` 感知就绪，再做同一物理点的多姿态测量。
+
+变换方向为 `p_G = G_T_C × p_C`，基座点为 `B_T_G(q) × G_T_C × p_C`；G 是安装参考，C 是彩色光学系。配置矩阵的平移使用 **m**，页面输出再转为 mm。结果不会写 EEPROM 或自动发布 TF；接入已有 TF 树还需换算安装桥接，避免 optical child 被重复指定父帧。按钮和旧会话重建规则见 [WEB_EXTRINSICS.md](robot_demo/calibration/WEB_EXTRINSICS.md)。
+
+## 6. API 与 Python client
+
+8000/8001 均提供 `/docs` 和 `/openapi.json`。HTTP 使用 `Authorization: Bearer <API_TOKEN>`；网页登录用同源 HttpOnly Cookie。运动另需 `X-Control-Lease`，认证和控制权是两层机制。
+
+| 服务 / 接口 | 用途 |
+| --- | --- |
+| 8000 `GET /healthz`、`GET /api/config` | 存活、后端和功能就绪原因；healthz 不要求认证 |
+| 8000 `GET /api/state`、`WS /ws/state` | 全身状态、关节、限位、租约、上电和任务信息 |
+| 8000 `/api/control/lease`、`/api/control/heartbeat` | 接管/释放与续约 |
+| 8000 `/api/control/power-on`、`/power-off`、`/jog`、`/stop` | 上下电、点动、停止，后三项同样带 `/api/control` 前缀 |
+| 8000 `POST /api/waist/preview`、`POST /api/control/lift` | 抬升预览与执行 |
+| 8000 `GET /api/cameras/{key}/stream.mjpg` | 三路概览，key 为 head / wrist_a / wrist_b |
+| 8000 `GET /api/perception/head/frame`、`POST /api/perception/head/point` | 配准 RGB-D 与像素反投影 |
+| 8000 `GET /api/endpoint/state`、`POST /api/endpoint/preview`、`POST /api/control/endpoint` | 末端状态、IK/路径预览、执行 |
+| 8000 `GET /api/gripper/references` | 模型参考点定义与来源 |
+| 8000 `GET /api/jobs/{id}` | 控制任务最终状态和结果 |
+| 8001 `GET /api/status`、`GET /api/live/{camera}` | 相机、模型、棋盘和时间匹配 |
+| 8001 `/api/sessions`、`/{id}/capture`、`/{id}/solve`、`/{id}/export.zip` | 会话、采样、求解、导出，后三项带 `/api/sessions` 前缀 |
+| 8001 `GET /api/jobs/{id}` | 标定求解状态，与 8000 任务独立 |
+
+控制返回 HTTP 202 / job 表示已接收，不表示到位；必须等最终状态和反馈。停止同样是异步请求，需确认 `control.stopping=false`、实际分区下电及错误信息。字段以对应服务 OpenAPI 和专题文档为准。
+
+电脑侧只读 client：
+
+```bash
+cd /home/test/ros2_ws
+.venv-robot-demo/bin/python -m robot_demo.client.receiver \
+  --url http://127.0.0.1:8000 \
+  --token-file robot_demo/.api-token-robot \
+  --count 20 --save-images robot_demo/captures
+```
+
+输出 JSON Lines，`--full` 显示完整状态；图像写入 `head.jpg`、`wrist_a.jpg`、`wrist_b.jpg`。默认不接管、不运动。二次开发可用 `RobotClient` 的状态、控制上下文、点动和抬升方法，新增接口可通过通用 request 调用，见 [应用 README](robot_demo/README.md)。
+
+单位：网页/业务接口位置 **mm**、角度 **°**，腰部输入 **cm**；ROS 运动学内部通常 **m/rad**。JSON 四元数明确用 **xyzw**，SDK 原生可能为 wxyz，不能直接交换数组。`base_link` 是整机基座系，底盘移动后空间参考会变化。
+
+## 7. 命令行工具与本地模拟
+
+### 7.1 独立真机工具
+
+电脑先做只读查询，无需停止网页服务：
+
+```bash
+bash robot_smoke/robot.sh status
+bash robot_smoke/robot.sh joints
+```
+
+手动关节/夹爪和专用抬升使用硬件进程锁，**使用前先停止 8000 并结束自动标定**；手动菜单的 `--check` 也需遵守控制锁要求。
+
+```bash
+# 电脑端：启动菜单先读取，显式 on/动作命令才运动
+bash robot_smoke/manual_control.sh
+# 只做专用腰部路径预览，加 --execute 才实际执行
+bash robot_smoke/waist_control.sh --height-cm 1
+```
+
+菜单 `l/r/h/b` 选分区、`j N` 选轴、`on/off` 上下电、`+1` 或 `=20` 相对/绝对角度；`gl/gr` 选夹爪，`init` 初始化可能动作，`open 80` 是开口百分比。夹爪反馈/停止能力有限，详见 [robot_smoke/README.md](robot_smoke/README.md)。
+
+CLI 腰部工具目前单次最多 10 cm；网页腰部 1～30 cm，末端 300 mm，三者是不同入口的限制，不能混用。
+
+### 7.2 不连接硬件的 mock 练习
+
+新电脑需 Python 3.11+，先建本地环境；以下安装仅用于电脑：
+
+```bash
+cd /home/test/ros2_ws
+python3 -m venv .venv-robot-demo
+.venv-robot-demo/bin/python -m pip install -r robot_demo/calibration/requirements-local.txt
+```
+
+电脑两个终端分别启动：
+
+```bash
+bash robot_demo/run_mock.sh --port 8010
+```
+
+```bash
+bash robot_demo/run_calibration_mock.sh --port 8011 --control-url http://127.0.0.1:8010
+```
+
+打开 <http://127.0.0.1:8010/> 和 <http://127.0.0.1:8011/>，密钥读取 `robot_demo/.api-token`。标定 mock 的 `--control-url` 必须对应 mock 控制端，不能沿用默认真机转发的 8000。页面和图像有 MOCK 标记，数据保存在 `calibration_data/mock/`；硬件连接失败不会自动退回 mock。
+
+## 8. 开发、部署与验证
+
+### 8.1 环境与机型依赖
+
+机器人当前为 ROS 2 Jazzy、aarch64、系统 Python 3.12，使用 `rmw_cyclonedds_cpp`；应用 venv 继承系统 ROS/OpenCV 包。电脑开发环境为 `.venv-robot-demo`，可做无 ROS 的数值和 mock 测试。运行依赖见 `robot_demo/requirements.txt`，电脑图像依赖见 `calibration/requirements-local.txt`；`requirements-tested.txt` 是历史实测版本，不是完整系统镜像。
+
+新装机器人还需 [单点运动心跳桥接](robot_demo/driver_patch/README.md)：`/inex/send_single_point_heartbeat` 必须由发起动作的同一个 SDK client 续期运动 token，网页租约不能替代。现有机器已安装，勿重复盲目打补丁；更换驱动版本先核对适配。
+
+换机型须同时核对分组、有效轴、URDF、反馈映射、SDK FK、相机身份和安装外参。只修改一个 URDF 路径或放宽参数不能完成迁移。
+
+### 8.2 部署入口与作用范围
+
+部署前结束动作/自动采集、全部下电并释放控制，保留代码版本和配置备份。普通连接/部署脚本可用 `INEX_SSH_TARGET=user@其他IP` 覆盖默认有线目标。
+
+| 电脑端脚本 | 用途及限制 |
+| --- | --- |
+| `bash robot_demo/deploy_robot.sh` | 上传应用并安装 venv 依赖，保留数据/token；**不会停止或重启旧控制进程，也不会替使用者检查租约**。更新前停相关服务，更新后按第 3 节启动 |
+| `bash robot_demo/deploy_calibration.sh` | 更新并重启 8001，保留会话/原图和 8000；采集或求解中拒绝更新 |
+| `python3 robot_demo/deploy_endpoint_limit.py` | 本次末端 30 cm 限制的专项工具，依赖 `ssh f1`、已运行的 8000/8001 和空闲/下电条件，含专项备份/回退；不是全新安装或通用部署器 |
+| `robot_demo/config/build_gripper_references.py` | PC 从 URDF/STL 重建模型表面点；修改模型后需一致性核对，不是 TCP 实物标定 |
+
+服务退出后再启动新进程，确保一个硬件控制实例。前端更新后 Ctrl+Shift+R 刷新。回退需恢复匹配的代码、配置、模型和映射；标定数据另行保留，不要为修服务清空样本。
+
+### 8.3 开发验证
+
+文档修改检查命令、链接和配置一致性；改控制逻辑则做相应离线/mock 测试。完整回归示例：
+
+```bash
+.venv-robot-demo/bin/python -m pip install pytest
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv-robot-demo/bin/python -m pytest \
+  robot_demo/tests robot_demo/calibration/tests -q
+.venv-robot-demo/bin/python -m pytest \
+  robot_smoke/test_joint_control.py robot_smoke/test_waist_kinematics.py -q
+```
+
+**新克隆不一定有全部夹具。** 部分标定测试读取 Git 忽略的 `robot_demo/artifacts/camera_calibration_20261216/`（`robot.urdf`、`robot_model.yaml`）和 `robot_demo/artifacts/auto_cancel_28_samples_20261217/session.json`，需从维护者交接备份恢复，不能把缺文件当成算法失败。
+
+浏览器测试另需 Playwright/Chromium，入口和证据见各目录 `VALIDATION.md`。模拟通过不等于实机动作或绝对精度通过。既有感知/末端联调含实机只读选点和 IK/FK 检查；新增末端能力的实机执行及实物精度应另行验收，不以 UI 或数值回代代替。
+
+## 9. 数据、备份与交接清单
+
+### 9.1 需要保留的数据
+
+| 数据 | 位置与保留方式 |
+| --- | --- |
+| 实机原始标定会话 | 机器人 `/home/user/inex_fastapi_demo/robot_demo/calibration_data/ros/<会话ID>/`，含 session.json、原图和历次结果；网页导出 ZIP 后另存电脑 |
+| 模拟会话 | 电脑 `robot_demo/calibration_data/mock/`，不得混用实机候选 |
+| 当前生效感知配置 | `robot_demo/config/head_extrinsics.yaml`、`gripper_references.json`，连同模型/映射保存 |
+| 动作与验证证据 | 机器人 `robot_demo/artifacts/lifts/`、`endpoint_moves/`；其余 artifacts 和 smoke 报告按来源归档 |
+| 浏览器测量 | 选点/夹爪对比需手动导出 JSON，刷新丢失未导出记录 |
+| 环境版本 | Git 提交及未提交差异、ROS/SDK/驱动版本、模型/YAML 指纹、相机身份、网络配置 |
+
+**Git 仓库不是完整实验备份。** `calibration_data/`、`artifacts/`、大部分 smoke 报告、captures、token、venv、构建结果和 zip 均有忽略规则；克隆不会恢复它们。不要只交外参矩阵而遗漏原图、实际关节、时间戳、内参、映射和模型版本。
+
+### 9.2 日志位置
+
+- 8000/8001 前台日志在启动终端；部署工具后台启动时通常写机器人 `robot_demo/server.log`、`robot_demo/calibration_server.log`，按实际启动方式确认。
+- 厂家服务：`journalctl -u inex_ros.service`、`journalctl -u f1_startup.service`；驱动日志还在 `/home/user/workspace/logs2/inex_ros_driver_*.log`。
+- 厂家相机：`/home/user/workspace/logs2/head_camera.log`、`right_wrist.log`、`left_wrist.log`。
+- 辅助腕相机：机器人 `/tmp/inex_smoke_20261215/d405_<序列号>.log/.pid`，重启可能清理。
+- 电脑隧道：`journalctl --user -u inex-f1-tunnel.service`；CLI 看门狗：机器人 `/tmp/inex_manual_*/watchdog.log`。
+
+### 9.3 交接检查单
+
+- [ ] 仓库代码、未提交改动说明、RealSense 对应源码版本，以及单独的数据/测试夹具备份齐全。
+- [ ] 接手电脑可配网、SSH、启动/连接两个服务，知道 token 来源并配置自己的 SSH 凭据。
+- [ ] 已记录机器人内部网卡、厂家服务、ROS 工作区、心跳补丁和模型路径。
+- [ ] 三台相机身份、A/B 左右、棋盘规格、当前外参及来源会话完整交接。
+- [ ] 演示只读状态、三路图像、RGB-D、IK 预览、手动/自动标定和导出；运动演示按现场条件另行确认。
+- [ ] 能区分“API 接收”“模型/IK 通过”“编码器到位”“实物精度验收”，知道后台取消和故障恢复步骤。
+- [ ] 清楚当前未提供底盘控制、网页夹爪开合、通用避障规划、已标定 TCP 或正式绝对定位精度结论。
+
+## 10. 常见故障
+
+按“物理网络 → SSH → 驱动/相机 → API → 隧道/认证 → 功能门限”排查，避免放宽门限掩盖上游问题。
+
+| 现象 | 检查与处理 |
+| --- | --- |
+| ping 不通、NO-CARRIER | 查开机、网线/端口，电脑是否 `192.168.10.20/24`，路由是否走有线；换电脑先核实接口名 |
+| SSH 可用，8000/8001 连接失败 | 机器人 `ss -ltnp` 查监听，电脑查隧道；隧道不能代替 API 启动；检查端口是否被占用 |
+| 页面打开，状态和全部图像为空 | 确认 ROS 后端，查 system_status/joint_states；机器人内部须保留 `192.168.127.170/24`。若既有 agv-static 未激活且地址缺失，可在机器人执行 `nmcli connection up agv-static` 恢复原配置，勿改成调试网段 |
+| 头部有图，两腕没图 | 核对真实序列号、上表命名空间和持续数据；旧 launch 可能请求旧设备，确认未被占用后使用辅助脚本 |
+| 401 / 登录无效 | 用 `.api-token-robot`，不是 SSH 密码或 mock token；重新运行连接脚本取得当前密钥 |
+| 看门狗已退出、无法接管 | 全部下电、无任务/自动采集后，退出旧 8000 再重启 run_robot.sh；刷新网页不能恢复已退出的看门狗，旧租约不会续用 |
+| 开始动作后不动、到位超时 | 保留 job、反馈和动作报告，查运动心跳桥接、模式/故障。历史有 SDK 单点心跳超时，不能靠延长等待或放宽误差解决 |
+| 当前反馈超限 / 预览限位余量不足 | 核对姿态、机型和轴；减小幅度或换起点。最低停靠位仅用已验证专用流程，不修改限位/零点 |
+| 自动采样按钮不可用 | 检查空会话、完整棋盘、有效预览、现场确认、8000 在线和无其他租约；配置/起点变化需重预览 |
+| 未采完就 cancelled | 发起页是否切后台/切窗口/刷新，或网络/心跳中断；样本保留，满足条件可只求解，不自动恢复运动 |
+| 40/40 仍不能采样 / 选点 | 查时间差和停稳；系统校时后头部曾出现时间戳偏差。排查时间源，必要时停机条件下重启相关相机，不伪造时间戳 |
+| 求解新外参，控制台仍是旧来源 | 8001 不自动应用到 8000，按第 5.4 节更新完整配置，空闲下电时重启控制服务 |
+| 模型/CameraInfo/映射不匹配 | 核对序列号、分辨率、URDF SHA 和 J3 映射；旧样本须有完整原始关节才可重建到新会话，不直接混用 |
+| 选点失败 / 夹爪差值异常 | 无效深度、边缘/反光、遮挡、过期或未停稳；确认 D/U 同一实体表面，M 不是表面，差值还含 CAD/开口误差 |
+| 系统代理导致本地 API 异常 | loopback 应直连，可设置 `NO_PROXY=127.0.0.1,localhost`，Python 客户端检查代理设置 |
+| 新克隆测试缺历史文件 | 从交接备份恢复第 8.3 节夹具，忽略目录中的数据不会随 Git 交付 |
+
+## 11. 详细文档索引
+
+| 文档 | 适用场景 |
+| --- | --- |
+| [应用 README](robot_demo/README.md) | 部署细节、API 和 Python client |
+| [有线连接与服务恢复](robot_demo/WIRED_CONNECTION.md) | 固定 IP、自动隧道、内部网卡和看门狗 |
+| [感知与末端控制](robot_demo/PERCEPTION_CONTROL.md) | RGB-D、坐标、TCP、夹爪参考点、30 cm 执行限制和精度验证 |
+| [标定工作台](robot_demo/calibration/README.md) | 内参、手眼、深度完整流程和 API |
+| [网页外参求解](robot_demo/calibration/WEB_EXTRINSICS.md) | 头部会话、J3 映射、新求解和旧会话重建 |
+| [厂家参数只读导出](robot_demo/calibration/PARAMETER_EXPORT.md) | 已有内参、相机内部外参和导出文件 |
+| [运动心跳桥接](robot_demo/driver_patch/README.md) | SDK token 和 ROS 桥接补丁 |
+| [独立联调工具](robot_smoke/README.md) | CLI 关节、夹爪、抬升、最低位恢复和采样 |
+| [历史操作说明 V1.1.2](robot_demo/docs/iNex机器人操作说明_V1.1.2.md) | 早期接口背景，新增功能/默认连接以当前说明为准 |
+| [历史相机参数与标定指南](robot_demo/docs/iNex相机参数检查与标定指南_20261216.md) | 当时的厂家参数检查与标定设计依据 |
+| [接口与功能验收报告（2026-12-15）](robot_smoke/reports/iNex机器人接口与功能验收报告_20261215.md) | 早期实测结果；新克隆缺文件时从交接报告备份取得 |
+| [控制验证](robot_demo/VALIDATION.md)、[标定验证](robot_demo/calibration/VALIDATION.md)、[自动标定验证](robot_demo/calibration/AUTOMATION_VALIDATION.md) | 各阶段测试范围和局限，日期记录不能当实时在线状态 |
