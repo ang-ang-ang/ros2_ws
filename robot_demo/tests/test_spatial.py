@@ -146,7 +146,7 @@ def test_30cm_boundary_reaches_ik_but_over_limit_rejected_before_ik(client,monke
     monkeypatch.setattr(backend,'native_ik',solve,raising=False)
     xyz=np.array(delta,dtype=float)
     if mode=='absolute':xyz+=np.array(current['xyz_mm'])
-    with pytest.raises(RuntimeError,match='IK reached'):planner.preview('l',mode,xyz.tolist(),frame,[0,0,0])
+    with pytest.raises(ValueError,match='IK reached'):planner.preview('l',mode,xyz.tolist(),frame,[0,0,0])
     assert len(called)==1
     with pytest.raises(ValueError,match='超过 300 mm'):planner.preview('l','relative',[300.001,0,0],'base',[0,0,0])
     assert len(called)==1 and backend.owned is None
@@ -154,8 +154,10 @@ def test_30cm_boundary_reaches_ik_but_over_limit_rejected_before_ik(client,monke
 
 def test_endpoint_limit_is_published_for_clients(client):
     config=client.get('/api/config').json()
-    assert config['endpoint_max_distance_mm']==300
-    assert config['endpoint_max_path_excursion_mm']==320
+    assert config['endpoint_max_distance_mm']==100
+    assert config['endpoint_max_path_excursion_mm']==120
+    assert config['endpoint_max_request_distance_mm']==300
+    assert config['endpoint_max_segments']==64
 
 
 def test_stop_cancels_endpoint_and_preserves_failure_report(client):

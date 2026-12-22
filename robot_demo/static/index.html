@@ -1,88 +1,85 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>iNex · 机器人控制台</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/lift.css">
-  <script defer src="/static/app.js"></script>
-  <link rel="stylesheet" href="/static/spatial.css">
-  <script defer src="/static/spatial.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iNex · 机器人控制台</title>
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/spatial.css">
+<script defer src="/static/console-log.js"></script><script defer src="/static/app.js"></script><script defer src="/static/spatial.js"></script>
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand"><span class="logo">iN</span><div><strong>iNex <span>机器人控制台</span></strong><small>ROBOT CONTROL / LIVE TELEMETRY</small></div></div>
-    <div class="top-status"><span id="backend" class="tag">连接待建立</span><span id="connection"><i class="dot"></i>离线</span></div>
-  </header>
-  <main>
-    <section id="login-panel" class="login panel">
-      <div><h1>连接机器人服务</h1><p>输入服务启动时生成的 API 访问密钥。连接后先读取状态，再接管控制。</p></div>
-      <form id="login-form"><label for="token">访问密钥</label><div class="input-button"><input id="token" type="password" autocomplete="off" placeholder="API token" required><button class="primary" id="connect-button">连接服务</button></div></form>
-      <p id="login-error" role="alert"></p>
-    </section>
-    <section class="page-heading"><div><p class="eyebrow">WORKSPACE / MANUAL CONTROL</p><h1>全身关节控制</h1><p>实时观察姿态，按设定步长逐次调整关节。</p></div><button id="stop" class="danger" disabled><span>■</span> 停止并下电</button></section>
-    <section class="stats" aria-label="机器人状态">
-      <div class="panel metric"><span>控制器状态</span><strong id="robot-state">等待连接</strong><small id="diagnostic">尚无实时反馈</small></div>
-      <div class="panel metric"><span>关节反馈</span><strong><b id="axis-count">—</b><em>个有效轴</em></strong><small id="freshness">—</small></div>
-      <div class="panel metric"><span>上电分区</span><strong id="powered">全部下电</strong><small id="mode">模式 — / 掩码 —</small></div>
-      <div class="panel metric"><span>控制权</span><strong id="lease-state">观察模式</strong><small id="lease-owner">连接不会自动上电</small></div>
-    </section>
-    <section class="panel toolbar">
-      <div class="lease-buttons"><button id="acquire" class="primary" disabled>接管控制</button><button id="release" disabled>释放控制</button></div>
-      <div class="divider"></div>
-      <label class="setting">点动步长<div><input id="step" type="number" min="1" max="10" step="1" value="1"><span>° / 次</span></div></label>
-      <div class="step-presets"><button data-step="1" class="selected">1°</button><button data-step="2">2°</button><button data-step="5">5°</button><button data-step="10">10°</button></div>
-      <label class="setting">速度比例<div><input id="speed" type="number" min="0.1" max="5" step="0.1" value="1"><span>%</span></div></label>
-      <p id="control-hint" class="toolbar-hint">接管控制 → 选择分区上电 → 点击关节 − / ＋</p>
-    </section>
-    <section class="panel lift-panel">
-      <div class="lift-heading"><div><h2>腰部整体抬升</h2><p>J1～J3 联动，保持躯干姿态。每次从当前高度额外抬升。</p></div><div class="lift-height"><span id="waist-height">—</span><em>cm</em><small>躯干高度 · 基座坐标 / 模型推算</small></div></div>
-      <div class="lift-controls">
-        <label class="setting">额外抬升量<div><input id="lift-cm" type="number" min="1" max="30" step="1" value="5"><span>cm / 次</span></div></label>
-        <div class="lift-presets"><button data-height="1">1 cm</button><button data-height="5" class="selected">5 cm</button><button data-height="10">10 cm</button><button data-height="20">20 cm</button><button data-height="30">30 cm</button></div>
-        <label class="setting">抬升速度<div><input id="lift-speed" type="number" min="0.1" max="2" step="0.1" value="1"><span>%</span></div></label>
-        <div class="lift-actions"><button id="lift-preview" disabled>检查抬升路径</button><button id="lift-execute" class="primary" disabled>↑ 整体抬升</button></div>
-      </div>
-      <div id="lift-status" role="status">先接管控制并保持所有分区下电；执行时自动对躯干上电，完成后下电。</div>
-    </section>
-    <section class="section-title"><h2>实时图像 <span>3 CHANNELS</span></h2><button id="refresh-cameras" class="text-button" disabled>↻ 重新连接图像</button></section>
-    <section id="cameras" class="camera-grid">
-      <article class="camera panel" data-camera="head"><div class="camera-title"><strong>头部相机</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="头部相机实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">HEAD</span></div><small class="camera-topic"></small></article>
-      <article class="camera panel" data-camera="wrist_a"><div class="camera-title"><strong>右腕相机（A）</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="右腕相机（A） 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">RIGHT WRIST · A</span></div><small class="camera-topic"></small></article>
-      <article class="camera panel" data-camera="wrist_b"><div class="camera-title"><strong>左腕相机（B）</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="左腕相机（B） 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">LEFT WRIST · B</span></div><small class="camera-topic"></small></article>
-    </section>
-
-    <section class="section-title"><h2>感知与末端对齐 <span>RGB-D / BASE_LINK / IK</span></h2></section>
-    <section id="spatial" class="panel spatial-panel">
-      <div class="spatial-heading"><div><h2>头部 RGB-D 选点</h2><p>点击 RGB 或配准后的深度图，读取图像采集时刻的基座坐标。单位 mm；base_link 为机器人模型基座。</p></div><button id="sp-live">暂停画面</button></div>
-      <div class="sp-images"><figure><figcaption>RGB · 原始分辨率选点</figcaption><canvas id="sp-rgb" width="1280" height="720" aria-label="点击 RGB 选择三维点"></canvas></figure><figure><figcaption>深度 → RGB 配准 · 黑色为无深度 · 色条 0～3 m</figcaption><canvas id="sp-depth" width="1280" height="720" aria-label="点击配准深度图选择三维点"></canvas></figure></div>
-      <p id="sp-status" role="status">等待头部 RGB-D 与安装外参…</p><label><input id="sp-track" type="checkbox">连续测量选定像素（固定像素，不跟踪物体）</label>
-      <div id="sp-point" class="sp-readout">点击表面内部选点；自动暂停以保留所点图像。</div>
-      <div class="sp-row"><label>参考点 X / Y / Z · base_link mm<div class="sp-triple"><input id="sp-ref-x" type="number" step="0.1" placeholder="X"><input id="sp-ref-y" type="number" step="0.1" placeholder="Y"><input id="sp-ref-z" type="number" step="0.1" placeholder="Z"></div></label><button id="sp-record">记录选点 / 参考误差</button><button id="sp-export">导出测量 JSON</button><span id="sp-measure-status">0 条记录</span></div>
-      <details><summary>选点坐标、同步和外参来源</summary><pre id="sp-point-json">{}</pre></details>
-      <hr>
-      <div class="spatial-heading"><div><h2>夹爪末端参考点 · 感知对比</h2><p>法兰原点是 URDF 的 flan_link 原点，位于 link7 局部 +Z 110.5 mm；指尖表面在模型中另向法兰 +Z 延伸约 172 mm。选取图上标注的同一实体表面点进行比较。</p></div></div>
-      <div class="sp-row"><label>夹爪参考点<select id="gr-reference"><option value="finger_d">夹指 D 远端表面参考点（模型）</option><option value="finger_u">夹指 U 远端表面参考点（模型）</option><option value="midpoint">两参考点中点（虚拟，非深度表面）</option><option value="custom">自定义实物标记点</option></select></label><label>自定义点偏移 · 法兰局部 XYZ mm<div class="sp-triple"><input id="gr-x" type="number" step="0.1" placeholder="实测 X" disabled><input id="gr-y" type="number" step="0.1" placeholder="实测 Y" disabled><input id="gr-z" type="number" step="0.1" placeholder="实测 Z" disabled></div></label><label><input id="gr-overlay" type="checkbox" checked>在 RGB / 深度上显示模型投影 D、U、M</label></div>
-      <p>参考手臂沿用下方左臂 / 右臂选择。D、U 对应模型夹指名称；M 是虚拟中点，不能点击两指间空隙测它的深度。URDF 夹指为 fixed，未补偿实际开口；模型参考点不是已标定 TCP。</p>
-      <p id="gr-visibility" role="status">等待参考点投影…</p><div id="gr-current" class="sp-readout">等待夹爪参考点坐标…</div><div id="gr-snapshot" class="sp-readout">图像选点后显示同一采样时刻的参考坐标。</div>
-      <div class="sp-row"><button id="gr-compare">选点与所选夹爪点比较（同一帧）</button><button id="gr-record">记录本次夹爪对比</button><span id="gr-result" role="status"></span></div>
-      <canvas id="gr-sketch" width="900" height="230" aria-label="夹指模型法兰坐标示意"></canvas>
-      <p>模型投影用于寻找对应位置，不保证该表面可见。若深度、开口或遮挡不匹配，请选同一可见实物标记并填写实测偏移；不要用背景深度对比虚拟中心。模型、零点、开口、深度与外参误差都会进入差值。</p>
-      <hr>
-      <div class="spatial-heading"><div><h2>手臂末端目标与 IK</h2><p id="sp-tool-info">URDF 法兰原点；没有已标定的夹爪 TCP。</p></div><select id="ep-part"><option value="l">左臂</option><option value="r">右臂</option></select></div>
-      <div id="ep-current" class="sp-readout">等待实际末端位姿…</div>
-      <div class="sp-fields"><label>目标模式<select id="ep-mode"><option value="relative">相对位移</option><option value="absolute">绝对位置</option></select></label><label>相对位移参考<select id="ep-frame"><option value="base">基座 XYZ</option><option value="tool">当前工具 XYZ</option></select></label><label>目标 / 位移 XYZ · mm<div class="sp-triple"><input id="ep-x" type="number" value="0" step="1"><input id="ep-y" type="number" value="0" step="1"><input id="ep-z" type="number" value="1" step="1"></div></label><label>法兰到 TCP 平移 · 法兰局部 mm<div class="sp-triple"><input id="ep-tx" type="number" value="0" step="0.1"><input id="ep-ty" type="number" value="0" step="0.1"><input id="ep-tz" type="number" value="0" step="0.1"></div></label></div>
-      <div class="sp-row"><label><input id="ep-orientation" type="checkbox">指定基座下绝对 RPY（默认保持姿态）</label><div class="sp-triple"><input id="ep-roll" type="number" value="0" step="1" aria-label="Roll 度"><input id="ep-pitch" type="number" value="0" step="1" aria-label="Pitch 度"><input id="ep-yaw" type="number" value="0" step="1" aria-label="Yaw 度"></div><label>末端速度 %<input id="ep-speed" type="number" min="0.1" max="2" step="0.1" value="1"></label></div>
-      <div class="sp-row"><button id="ep-fill-current">填入当前绝对位姿</button><label>选点目标偏移 · 基座 XYZ mm<div class="sp-triple"><input id="ep-ox" type="number" value="0" step="1"><input id="ep-oy" type="number" value="0" step="1"><input id="ep-oz" type="number" value="50" step="1"></div></label><button id="ep-use-point">将选点填入绝对目标</button><button id="ep-compare">比较选点与控制 TCP（同一帧）</button></div>
-      <div class="sp-row"><button id="ep-ik-only">只算 IK（不执行）</button><button id="ep-preview" class="primary">检查 IK / 预览（不运动）</button><label><input id="ep-confirm" type="checkbox">已审阅关节目标、路径与现场空间</label><button id="ep-execute" class="primary" disabled>执行已预览目标</button></div>
-      <p>单次 TCP 位移 ≤300 mm、姿态变化 ≤10°、各关节变化 ≤10°。执行采用关节 PTP，TCP 路径非直线；图中路径是关节线性插值的 FK 示意，实际控制器轨迹可能不同。未提供环境或自碰撞检测。执行前需接管并给对应手臂上电；头部、腰部及另一手臂保持当前姿态。</p>
-      <p id="ep-status" role="status">先预览；目标、TCP 或机器人姿态变化后需重新预览。预览 45 秒过期。</p><div id="ep-plan-summary"></div><canvas id="ep-path" width="900" height="240" aria-label="TCP 路径基座 XY 和 XZ 投影"></canvas><details><summary>IK 关节目标与路径 JSON</summary><pre id="ep-plan-json">{}</pre></details>
-    </section>
-    <section class="section-title"><h2>关节面板 <span>POSITION / DEGREE</span></h2><span class="muted">单分区控制 · 单次动作完成后继续</span></section>
-    <section id="parts" class="joint-grid"></section>
-    <section class="panel events"><div class="events-heading"><h2>操作记录</h2><span id="event-count">0 条</span></div><ol id="event-log"><li class="muted">等待连接服务</li></ol></section>
-    <footer>iNex FastAPI Demo <span>角度单位 ° · 图像与关节同步显示</span><span>软件停止按钮不能替代现场物理急停。</span></footer>
-  </main>
-  <div id="toast" role="alert" aria-live="polite"></div>
-</body>
-</html>
+<body data-control-mode="joint">
+<header class="topbar">
+ <a class="brand" href="/"><span class="logo">iNex</span><div><strong>机器人控制台</strong><small>ROBOT OPERATIONS</small></div></a>
+ <div class="top-status"><span id="backend" class="tag">待连接</span><span id="connection"><i class="dot"></i>离线</span></div>
+ <div class="top-actions"><a href="http://127.0.0.1:8001/" target="_blank" rel="noopener">相机标定 ↗</a><button id="acquire" class="primary" disabled>接管控制</button><button id="stop" class="danger" disabled>■ 停止并下电</button></div>
+</header>
+<section id="login-panel" class="login panel">
+ <div><h1>连接机器人服务</h1><p>连接后读取状态；点击“接管控制”后，操作会按需切换并上电目标分区。</p></div>
+ <form id="login-form"><label for="token">API 访问密钥</label><div class="input-button"><input id="token" type="password" autocomplete="off" required><button id="connect-button" class="primary">连接服务</button></div></form><p id="login-error" role="alert"></p>
+</section>
+<section class="status-strip" aria-label="机器人状态">
+ <span><i id="health-dot" class="dot"></i><strong id="robot-state">等待连接</strong></span><span id="freshness">等待新鲜反馈</span>
+ <span><b id="axis-count">—</b> 轴</span><span id="powered">全部下电</span><span id="lease-state">观察模式</span>
+ <span id="lease-owner" class="muted">连接不会自动上电</span><span id="diagnostic" class="diagnostic">—</span>
+</section>
+<main class="console-layout">
+ <aside class="control-sidebar" aria-label="夹爪、关节与腰部控制栏">
+  <section class="panel sidebar-section gripper-panel">
+   <div class="section-heading"><h2>夹爪开合</h2><span class="gripper-readout">左 <b id="gripper-l">—</b>% · 右 <b id="gripper-r">—</b>%</span></div>
+   <div class="gripper-fields"><label>夹爪<select id="gripper-side"><option value="gl">左夹爪</option><option value="gr">右夹爪</option></select></label><label>开口 %<input id="gripper-opening" type="number" min="0" max="100" value="50"></label><button id="gripper-set" class="primary" disabled>设置</button></div>
+   <div class="presets"><button data-opening="0">闭合</button><button data-opening="50" class="selected">50%</button><button data-opening="100">张开</button></div>
+   <p id="gripper-status" class="hint" role="status">首次设置可能自动初始化；开口下发不等于实际到位。</p>
+  </section>
+  <section class="sidebar-settings" aria-label="关节点动设置">
+   <div class="section-heading"><h2>关节状态与控制</h2><span id="joint-mode-badge">点动模式</span></div>
+   <div class="joint-settings"><label>步长 °<input id="step" type="number" min="1" max="10" value="1" step="1"></label><div class="presets"><button data-step="1" class="selected">1°</button><button data-step="2">2°</button><button data-step="5">5°</button><button data-step="10">10°</button></div><label>速度 %<input id="speed" type="number" min="0.1" max="5" step="0.1" value="1"></label></div>
+   <nav class="part-jumps" aria-label="跳转控制分区"><button data-jump="l">左臂</button><button data-jump="r">右臂</button><button data-jump="h">头部</button><button data-jump="b">腰部</button><button data-jump="lift">抬升 ↓</button></nav><p id="control-hint" class="hint">接管后点击关节 − / ＋；自动切换目标分区。</p>
+  </section>
+  <div id="parts" class="joint-stack"></div>
+  <section class="panel sidebar-section lift-panel">
+   <div class="section-heading"><h2>腰部整体抬升</h2><span><b id="waist-height">—</b> cm</span></div>
+   <p class="hint">J1～J3 联动保持姿态；高度为模型估计。</p>
+   <div class="lift-fields"><label>额外升高 cm<input id="lift-cm" type="number" min="1" max="30" value="5" step="1"></label><label>速度 %<input id="lift-speed" type="number" min="0.1" max="2" value="1" step="0.1"></label></div>
+   <div class="presets"><button data-height="1">1</button><button data-height="5" class="selected">5</button><button data-height="10">10</button><button data-height="20">20</button><button data-height="30">30 cm</button></div>
+   <div class="button-row"><button id="lift-preview" disabled>检查路径</button><button id="lift-execute" class="primary" disabled>↑ 整体抬升</button></div>
+   <p id="lift-status" class="hint" role="status">执行前自动确认其他分区下电；完成后躯干下电。</p>
+  </section>
+ </aside>
+ <section class="workspace-main">
+  <div class="workspace-toolbar"><div class="mode-tabs" role="tablist" aria-label="控制模式"><button id="joint-mode" data-control-mode="joint" role="tab" aria-selected="true" class="selected">关节控制</button><button id="endpoint-mode" data-control-mode="endpoint" role="tab" aria-selected="false">末端控制</button></div><span class="muted">base_link · XYZ mm / 角度 °</span></div>
+  <div class="work-area">
+   <section class="perception-workspace" aria-label="四路实时感知">
+    <div class="section-heading"><h2>实时感知 <small>LIVE · 4 VIEWS</small></h2><span id="sp-status" class="sensor-status" role="status">等待图像</span></div>
+    <div class="depth-view-controls"><label>深度显示<select id="depth-view" aria-label="深度显示模式"><option value="native" selected>原生深度 · 完整视图</option><option value="aligned">RGB 对齐 · 补孔显示</option><option value="aligned_raw">RGB 对齐 · 原始空洞</option></select></label><label>色阶范围<select id="depth-range" aria-label="深度色阶范围"><option value="auto" selected>自动</option><option value="1.5">0–1.5 m</option><option value="3">0–3 m</option><option value="5">0–5 m</option></select></label><span id="depth-help">黑色为无效深度；显示补孔不参与坐标测量。</span></div>
+    <div id="cameras" class="camera-grid">
+     <article class="camera panel" data-camera="head"><div class="camera-title"><strong>头部 RGB</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><canvas id="sp-rgb" width="1280" height="720" aria-label="点击头部 RGB 读取三维坐标"></canvas><img class="head-fallback hidden" alt="头部 RGB 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">RGB · 点击选点</span></div></article>
+     <article class="camera panel" data-camera="head_depth"><div class="camera-title"><strong>头部深度</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><canvas id="sp-depth" width="1280" height="720" aria-label="点击测量深度读取三维坐标"></canvas><img class="head-fallback hidden" alt="头部深度实时画面"><div class="camera-placeholder">等待实时深度</div><span id="depth-kind" class="camera-badge">原生深度</span><div class="depth-scale"><i></i><span id="depth-near">0 m</span><span id="depth-far">3 m</span></div></div></article>
+     <article class="camera panel" data-camera="wrist_b"><div class="camera-title"><strong>左腕相机 · B</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="左腕相机 B 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">LEFT · 260322276369</span></div></article>
+     <article class="camera panel" data-camera="wrist_a"><div class="camera-title"><strong>右腕相机 · A</strong><span class="camera-status">等待图像</span></div><div class="camera-viewport"><img alt="右腕相机 A 实时画面"><div class="camera-placeholder">等待实时图像</div><span class="camera-badge">RIGHT · 260322274065</span></div></article>
+    </div>
+    <div class="point-readout"><span class="point-label">图像选点</span><strong id="sp-point">点击头部图像读取 base_link 三维坐标</strong><button id="ep-use-point" disabled>填入末端目标 →</button></div>
+    <p class="hint perception-note">画面持续更新；坐标来自点击时的图像与同步反馈。填入目标不会执行运动。</p>
+    <div id="joint-workspace-note" class="mode-note"><strong>关节控制模式</strong><span>在左侧观察反馈并点击 − / ＋。接管一次即可切换关节；同一时刻仅操作一个分区。</span></div>
+   </section>
+   <section id="endpoint-panel" class="panel endpoint-panel hidden" aria-label="末端控制工作区">
+    <div class="section-heading"><div><h2>末端路径规划</h2><small>URDF 法兰原点 · 可配置 TCP 偏移</small></div><select id="ep-part" aria-label="控制手臂"><option value="l">左臂</option><option value="r">右臂</option></select></div>
+    <div class="pose-cards"><div><span id="ep-start-label">当前起点 · base_link</span><strong id="ep-start">等待末端反馈</strong><small id="ep-start-rpy">RPY —</small></div><div><span>规划终点 · base_link</span><strong id="ep-target">等待规划</strong><small id="ep-target-rpy">RPY —</small></div></div>
+    <div class="move-tabs" role="tablist" aria-label="末端移动方式"><button data-ep-mode="relative" role="tab" aria-selected="true" class="selected">相对位移 ΔXYZ</button><button data-ep-mode="absolute" role="tab" aria-selected="false">绝对位置 XYZ</button></div><input id="ep-mode" type="hidden" value="relative">
+    <div class="endpoint-input-row"><div class="target-input"><span id="ep-xyz-label">相对位移 · mm</span><div class="triple"><label>X<input id="ep-x" type="number" value="0" step="1"></label><label>Y<input id="ep-y" type="number" value="0" step="1"></label><label>Z<input id="ep-z" type="number" value="1" step="1"></label></div></div><label id="ep-frame-wrap">位移参考<select id="ep-frame"><option value="base">基座 XYZ</option><option value="tool">当前工具 XYZ</option></select></label></div>
+    <div class="endpoint-options"><button id="ep-fill-current">填入当前位姿</button><label>速度 %<input id="ep-speed" type="number" min="0.1" max="2" step="0.1" value="1"></label></div>
+    <details class="tool-settings"><summary>工具偏移、姿态与感知目标偏移</summary><p id="sp-tool-info" class="hint">默认控制法兰原点；不是已标定 TCP。</p><label>TCP 相对法兰 XYZ · mm<div class="triple"><input id="ep-tx" type="number" value="0" step="0.1" aria-label="TCP X"><input id="ep-ty" type="number" value="0" step="0.1" aria-label="TCP Y"><input id="ep-tz" type="number" value="0" step="0.1" aria-label="TCP Z"></div></label><label class="check"><input id="ep-orientation" type="checkbox">指定基座下绝对 RPY（默认保持姿态）</label><div class="triple"><input id="ep-roll" type="number" value="0" step="1" aria-label="Roll 度"><input id="ep-pitch" type="number" value="0" step="1" aria-label="Pitch 度"><input id="ep-yaw" type="number" value="0" step="1" aria-label="Yaw 度"></div><label>图像选点填入时的基座 XYZ 偏移 · mm<div class="triple"><input id="ep-ox" type="number" value="0" step="1" aria-label="选点偏移 X"><input id="ep-oy" type="number" value="0" step="1" aria-label="选点偏移 Y"><input id="ep-oz" type="number" value="50" step="1" aria-label="选点偏移 Z"></div></label></details>
+    <div class="plan-actions"><button id="ep-preview" class="primary" disabled>① 规划 IK 路径</button><label class="check"><input id="ep-confirm" type="checkbox" disabled>已检查路径及现场空间</label><button id="ep-execute" class="primary" disabled>② 执行路径</button></div>
+    <p id="ep-status" class="status-line" role="status">先规划再执行；目标或实际起点变化后需要重新规划。</p>
+    <div id="ep-plan-summary" class="plan-summary">尚未生成路径</div>
+    <div class="trajectory-heading"><h3>IK 轨迹预览</h3><span><i class="start-key"></i>起点 <i class="end-key"></i>终点 <i class="path-key"></i>分段路径</span></div><canvas id="ep-path" width="1000" height="330" aria-label="IK 路径的三维示意及 XY、XZ 投影"></canvas>
+    <div id="ep-segments" class="segments-list" aria-label="每段 IK 结果"><p class="hint">规划后显示各段终点与关节变化。</p></div>
+    <p class="hint planning-note">总位移 ≤300 mm，每段 ≤100 mm、每关节 ≤10°，必要时继续细分。分段关节 PTP，示意路径为插值 FK；未进行环境或自碰撞检测。预览 45 秒有效。</p>
+   </section>
+  </div>
+ </section>
+</main>
+<section class="runtime-log" aria-label="运行日志">
+ <div class="log-toolbar"><h2><i class="dot online"></i>运行日志 <small id="event-count">0 条</small></h2><span id="log-summary">控制、IK 与故障事件</span><div class="log-actions"><select id="log-level" aria-label="日志级别"><option value="INFO">INFO 及以上</option><option value="WARN">WARN 及以上</option><option value="ERROR">仅 ERROR</option><option value="DEBUG">全部（含 DEBUG）</option></select><button id="log-export">导出</button><button id="log-clear">清空视图</button><button id="log-toggle" aria-expanded="true">收起</button></div></div>
+ <ol id="event-log" role="log" aria-label="重要操作与错误"></ol>
+</section>
+<div id="toast" role="alert" aria-live="polite"></div>
+</body></html>

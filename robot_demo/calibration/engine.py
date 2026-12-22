@@ -19,6 +19,7 @@ import yaml
 from .core import (Board, RobotModel, angle, camera_matrix, detect, depth_plane,
                    solve_handeye, solve_intrinsics, stationary_joint_sample)
 from .sources import CAMERAS
+from .guidance import assessment, current_guidance, setup_blockers, view_metrics
 
 
 class Config(BaseModel):
@@ -68,7 +69,7 @@ class Engine:
         self.source=source;self.directory=Path(directory);self.directory.mkdir(parents=True,exist_ok=True)
         self.model=model;self.lock=threading.RLock();self.sessions={};self.jobs={}
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='calibration-solve');self.active_job=None
-        self.automation_session=None
+        self.automation_session=None;self.assessment_cache={}
         for p in self.directory.glob('*/session.json'):
             try:
                 s=json.loads(p.read_text());Config.model_validate(s['config'])
@@ -94,7 +95,28 @@ class Engine:
             s=copy.deepcopy(self._session(ident));r=s.get('result')
             if r:r['stale']=r['revision']!=s['revision']
             s['counts']={role:sum(x['role']==role for x in s['samples']) for role in ('train','validation','excluded')}
-            return s
+        s['assessment']=self.assess(s)
+        return s
+
+    def assess(self,s):
+        key=(s['revision'],s.get('robot_model_sha256'),s['config'].get('mount'),s['backend'])
+        with self.lock:
+            cached=self.assessment_cache.get(s['id'])
+            if cached and cached[0]==key:return copy.deepcopy(cached[1])
+        report=assessment(s,self.model)
+        with self.lock:self.assessment_cache[s['id']]=(key,report)
+        return copy.deepcopy(report)
+
+    def session_snapshot(self,ident):
+        with self.lock:return copy.deepcopy(self._session(ident))
+
+    def live_guidance(self,s,frame,corners,quality,stability,G):
+        blockers=[]
+        if s['backend']!=self.source.backend:blockers.append('会话与当前服务后端不一致，禁止混合真机与模拟数据')
+        if not self._same_camera(s['camera_info'],frame.info):blockers.append('CameraInfo/分辨率已变化，请新建会话')
+        result=current_guidance(s,frame,corners,quality,stability,G,self.model)
+        result['blockers']=blockers+result['blockers'];result['capture_ready']=not result['blockers']
+        return result
 
     def create(self,config):
         stream='depth' if config.mode=='depth' else 'color'
@@ -133,9 +155,9 @@ class Engine:
         with self.lock:
             if self.automation_session==ident and not automation:raise ValueError('此会话由自动流程采集，请先停止自动流程')
             s=self._session(ident);revision=s['revision'];config=Config.model_validate(s['config'])
+            problems=setup_blockers(s,self.model)
+            if problems:raise ValueError('；'.join(problems))
             if s['backend']!=self.source.backend:raise ValueError('会话后端与当前不一致，不能混合真机与模拟数据')
-            if config.mode=='handeye' and self.model and s['robot_model_sha256']!=self.model.sha256:
-                raise ValueError('机器人模型已变化，禁止混合手眼位姿，请新建会话')
             if len(s['samples'])>=200:raise ValueError('每会话最多 200 个样本，请新建会话')
             s=copy.deepcopy(s)
         stream='depth' if config.mode=='depth' else 'color'
@@ -160,6 +182,9 @@ class Engine:
             if quality['blur_score']<30 or quality['area_fraction']<.008:raise ValueError('棋盘过小或画面模糊，请改善图像质量')
             entry.update(corners=corners.tolist(),quality={k:v for k,v in quality.items() if k!='corners'})
             if config.mode=='handeye':
+                view=view_metrics(config.board,corners,s['solve_camera_info'])
+                if view['reprojection_rms_px']>1:raise ValueError('当前帧重投影误差超过 1 px，请检查内参/棋盘规格/原点')
+                entry['view_metrics']=view
                 history=self.source.joints();joint,sync=stationary_joint_sample(history,frame.stamp)
                 if self.source.backend=='mock':G=self.source.mock_mount(config.board);required=['mock_joint']
                 else:G,required=self.model.fk(joint['positions'],config.mount)
@@ -222,7 +247,11 @@ class Engine:
             board=Board.model_validate(s['config']['board']) if s['config']['board'] else None
             if action in ('fit_intrinsics','validate_intrinsics'):
                 result=solve_intrinsics(board,s['samples'],s['solve_camera_info'],action=='fit_intrinsics')
-            elif action=='handeye':result=solve_handeye(board,s['samples'],s['solve_camera_info'],method)
+            elif action=='handeye':
+                quality=self.assess(s)
+                if not quality['ready_to_solve']:raise ValueError('数据质量预检未通过：'+'；'.join(quality['blockers']))
+                result=solve_handeye(board,s['samples'],s['solve_camera_info'],method)
+                result['data_quality']=quality
             elif action in ('depth_validate','depth_fit'):result=self._solve_depth(s,action=='depth_fit')
             else:raise ValueError('未知求解操作')
             result.update(revision=s['revision'],created=time.time(),session_id=s['id'],backend=s['backend'],
@@ -282,7 +311,14 @@ class Engine:
             for sample in s['samples']:archive.write(self.directory/ident/sample['image_file'],'images/'+sample['image_file'])
             for result in (self.directory/ident).glob('result_*.json'):archive.write(result,'results/'+result.name)
             for report in (self.directory/ident).glob('automation_*.json'):archive.write(report,'automation/'+report.name)
+            archive.writestr('data_quality.json',json.dumps(s['assessment'],ensure_ascii=False,indent=2,allow_nan=False))
             r=s.get('result')
+            if r and r['kind']=='handeye':
+                quality={**r.get('quality_evaluation',{}),'session_id':s['id'],'result_revision':r['revision'],
+                         'data_revision':s['revision'],'stale':r['stale'],'status':r['status'],
+                         'backend':s['backend'],'camera':s['config']['camera'],'serial':s['serial'],
+                         'mount_frame':s['mount_frame']}
+                archive.writestr('handeye_quality.json',json.dumps(quality,ensure_ascii=False,indent=2,allow_nan=False))
             if r and r['kind'] in ('intrinsics_fit','intrinsics_validation'):
                 data={'image_width':r['width'],'image_height':r['height'],'camera_name':s['serial'],
                       'distortion_model':r['distortion_model'],'camera_matrix':{'rows':3,'cols':3,'data':np.array(r['K']).ravel().tolist()},

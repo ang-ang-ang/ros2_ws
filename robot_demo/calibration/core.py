@@ -57,14 +57,15 @@ def detect(image, board, reverse=False):
     else:
         found,corners=cv2.findChessboardCornersSB(gray,size,cv2.CALIB_CB_NORMALIZE_IMAGE)
     quality={'found':bool(found),'blur_score':float(cv2.Laplacian(gray,cv2.CV_64F).var()),
-             'width':int(gray.shape[1]),'height':int(gray.shape[0])}
+             'width':int(gray.shape[1]),'height':int(gray.shape[0]),
+             'expected_corner_count':board.columns*board.rows,'corner_count':0,'complete':False}
     if not found:return None,quality
     corners=np.asarray(corners,dtype=np.float32).reshape(-1,2)
     if reverse:corners=corners[::-1].copy()
     hull=cv2.convexHull(corners)
     quality.update(area_fraction=float(cv2.contourArea(hull)/(gray.size)),
                    center=(corners.mean(axis=0)/[gray.shape[1],gray.shape[0]]).tolist(),
-                   corners=corners.tolist(),reverse=reverse)
+                   corners=corners.tolist(),reverse=reverse,corner_count=len(corners),complete=len(corners)==board.columns*board.rows)
     return corners,quality
 
 
@@ -219,7 +220,7 @@ def motion_diversity(samples):
         v=Rotation.from_matrix(a[:3,:3].T@b[:3,:3]).as_rotvec();vectors.append(v)
         max_angle=max(max_angle,float(np.linalg.norm(v)))
     singular=np.linalg.svd(np.array(vectors),compute_uv=False) if vectors else np.zeros(3)
-    singular=singular/np.sqrt(max(1,len(vectors)))
+    singular=np.pad(singular,(0,max(0,3-len(singular))))/np.sqrt(max(1,len(vectors)))
     return {'rotation_span_deg':float(np.degrees(max_angle)),
             'rotation_singular_values_deg':np.degrees(singular).tolist(),
             'sufficient':bool(max_angle>=np.radians(20) and singular[1]>=np.radians(4))}
@@ -260,12 +261,16 @@ def solve_handeye(board, samples, info, method='park'):
                 'rms_position_mm':float(np.sqrt(np.mean([x['position_mm']**2 for x in items]))),'per_view':items}
     a=residual(train,visual);b=residual(validation,held)
     passed=all(g['max_position_mm']<=5 and g['max_rotation_deg']<=1 for g in (a,b))
+    from .handeye_quality import evaluate
+    evaluation=evaluate(board,train,validation,visual,held,k,d,X,Y,method)
+    passed=passed and not evaluation['review_required']
     return {'kind':'handeye','method':method,'status':'candidate_pass' if passed else 'needs_review',
+            'quality_evaluation':evaluation,
             'G_T_C':X.tolist(),'B_T_board_training_mean':Y.tolist(),
             'translation_m':t.ravel().tolist(),'quaternion_xyzw':Rotation.from_matrix(R).as_quat().tolist(),
             'training':a,'validation':b,'diversity':diversity,
             'point_convention':'p_G = G_T_C @ p_C','translation_unit':'m',
-            'criteria':'训练和独立验证的固定板位置最大分散≤5mm、旋转≤1°；需再用独立实物做任务空间验证'}
+            'criteria':'训练和独立验证的固定板位置最大分散≤5mm、旋转≤1°；算法对比/训练子集差异≤10mm、2°且无退化；需再用独立实物做任务空间验证'}
 
 
 def depth_plane(depth, info, scale_m, roi, expected_mm=None):

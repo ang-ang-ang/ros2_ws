@@ -7,8 +7,12 @@ demo_robot=${INEX_SSH_TARGET:-user@192.168.10.10}
 demo_ssh=(-o ControlPath=/tmp/inex-robot-ssh-%C -o ControlMaster=auto -o ControlPersist=yes -o ConnectTimeout=8 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
 scp -q -o ControlPath=/tmp/inex-robot-ssh-%C "$demo_robot:/home/user/inex_fastapi_demo/robot_demo/.api-token" robot_demo/.api-token-robot
 chmod 600 robot_demo/.api-token-robot
+bash robot_demo/check_remote_api.sh "$demo_robot" 8000
 if [[ "$demo_robot" == user@192.168.10.10 ]] && systemctl --user --quiet is-active inex-f1-tunnel.service; then
-    echo '有线后台转发服务已运行。控制页：http://127.0.0.1:8000/；标定页：http://127.0.0.1:8001/'
+    echo '有线后台转发服务已运行，机器人端 8000 API 检查通过。'
+    echo '控制页：http://127.0.0.1:8000/'
+    echo '标定页（需另行启动 8001 服务）：http://127.0.0.1:8001/'
+    echo '本机访问密钥文件：robot_demo/.api-token-robot'
     exit 0
 fi
 echo '控制页：http://127.0.0.1:8000/'

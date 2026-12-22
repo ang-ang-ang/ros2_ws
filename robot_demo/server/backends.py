@@ -8,7 +8,7 @@ from pathlib import Path
 import threading
 import time
 
-from robot_smoke.joint_control_core import PARTS, plan_joint, validate_speed
+from robot_smoke.joint_control_core import PARTS, plan_joint, validate_opening, validate_speed
 from .waist import WaistPlanner
 
 
@@ -17,6 +17,21 @@ class Frame:
     jpeg: bytes
     at: float
     sequence: int
+
+
+def depth_preview(message):
+    """Display-only raw optical Z, 0–3 m. Keep invalid pixels black."""
+    import cv2
+    import numpy as np
+    if message.encoding not in ('16UC1','32FC1'):raise ValueError('不支持深度编码 '+message.encoding)
+    dtype=np.dtype(('>' if message.is_bigendian else '<')+('u2' if message.encoding=='16UC1' else 'f4'))
+    raw=np.frombuffer(message.data,np.uint8).reshape(message.height,message.step)
+    z=raw[:,:message.width*dtype.itemsize].copy().view(dtype).reshape(message.height,message.width).astype(np.float32)
+    if message.encoding=='16UC1':z*=.001
+    good=np.isfinite(z)&(z>0)
+    scaled=np.uint8(np.clip(np.where(good,z,0),0,3)/3*255)
+    visual=cv2.applyColorMap(scaled,cv2.COLORMAP_TURBO);visual[~good]=0
+    return visual
 
 
 class BaseBackend:
@@ -34,6 +49,7 @@ class BaseBackend:
         self.perception = None
         self.endpoint_error = self.perception_error = None
         self.last_endpoint_report = None
+        self.emit = lambda *args,**kwargs: None
 
     def init_features(self):
         try:
@@ -50,19 +66,45 @@ class BaseBackend:
         self.check_abort()
         plan = self.endpoint.validate(plan_id, consume=True)
         if self.owned != plan['part']: raise RuntimeError('请先给预览对应的手臂上电')
-        self.last_endpoint_report = {'plan': plan, 'endpoint_verified': False}
+        self.last_endpoint_report = {'plan': plan, 'endpoint_verified': False,
+                                     'segment_count': plan['segment_count'], 'completed_segments': 0,
+                                     'current_segment': 0, 'phase': 'running', 'segments': []}
         try:
-            self._execute_endpoint(plan, speed)
-            _, _, measured = self.endpoint.measured(plan['part'], plan['target']['tcp_offset_mm'])
-            error = math.dist(measured['xyz_mm'], plan['target']['xyz_mm'])
-            from scipy.spatial.transform import Rotation
-            ori = math.degrees((Rotation.from_quat(measured['quaternion_xyzw']).inv()*Rotation.from_quat(plan['target']['quaternion_xyzw'])).magnitude())
-            self.last_endpoint_report.update(measured=measured, position_error_mm=error, rotation_error_deg=ori)
-            if error > 2 or ori > .5: raise RuntimeError(f'末端反馈未到位：{error:.3f} mm / {ori:.3f}°')
+            for segment in plan['segments']:
+                record = {'index': segment['index'], 'endpoint_verified': False, 'phase': 'checking_start'}
+                self.last_endpoint_report['segments'].append(record)
+                self.last_endpoint_report['current_segment'] = segment['index']
+                self.emit('INFO','motion','开始执行末端分段',index=segment['index'],segments=plan['segment_count'],part=plan['part'])
+                self.check_abort()
+                self.endpoint.validate_segment_start(segment)
+                self.check_abort()
+                record['phase'] = 'moving'
+                feedback = self._execute_endpoint(segment, speed)
+                if feedback is not None:
+                    record['joint_feedback'] = feedback
+                    self.last_endpoint_report['joint_feedback'] = feedback
+                self.check_abort()
+                _, _, measured = self.endpoint.measured(plan['part'], segment['target']['tcp_offset_mm'])
+                error = math.dist(measured['xyz_mm'], segment['target']['xyz_mm'])
+                from scipy.spatial.transform import Rotation
+                ori = math.degrees((Rotation.from_quat(measured['quaternion_xyzw']).inv()*Rotation.from_quat(segment['target']['quaternion_xyzw'])).magnitude())
+                record.update(measured=measured, position_error_mm=error, rotation_error_deg=ori)
+                self.last_endpoint_report.update(measured=measured, position_error_mm=error, rotation_error_deg=ori)
+                if error > 2 or ori > .5:
+                    raise RuntimeError(f'第 {segment["index"]} 段末端反馈未到位：{error:.3f} mm / {ori:.3f}°；剩余段已取消')
+                self.check_abort()
+                record.update(endpoint_verified=True, phase='verified')
+                self.last_endpoint_report['completed_segments'] += 1
+                self.emit('INFO','motion','末端分段实际到位',index=segment['index'],position_error_mm=round(error,3),rotation_error_deg=round(ori,3))
             self.last_endpoint_report['endpoint_verified'] = True
+            self.last_endpoint_report['phase'] = 'verified'
             return copy.deepcopy(self.last_endpoint_report)
         except Exception as exc:
             self.last_endpoint_report['error'] = str(exc)
+            self.last_endpoint_report['phase'] = 'failed'
+            self.last_endpoint_report['remaining_segments_cancelled'] = plan['segment_count']-self.last_endpoint_report['completed_segments']
+            if self.last_endpoint_report['segments']:
+                self.last_endpoint_report['segments'][-1].update(error=str(exc), phase='failed')
             raise
         finally:
             self.last_endpoint_report['recorded_at_unix'] = time.time()
@@ -83,18 +125,22 @@ class BaseBackend:
         if self.abort.is_set() or time.monotonic() > self.lease_deadline:
             raise RuntimeError('控制已停止或控制租约已失效')
 
+    def gripper_open(self, side, opening):
+        raise NotImplementedError
+
     def frame(self, camera):
         with self.frame_lock:
             return self.frames.get(camera)
 
     def camera_state(self):
         now = time.monotonic()
+        cameras={**self.settings.cameras,'head_depth':{'label':'头部深度','topic':'/camera/head/depth/image_raw'}}
         return {key: {
             **info,
             'available': bool(self.frame(key) and now - self.frame(key).at < 2),
             'age_ms': round((now - self.frame(key).at) * 1000) if self.frame(key) else None,
             'error': self.camera_errors.get(key),
-        } for key, info in self.settings.cameras.items()}
+        } for key, info in cameras.items()}
 
 
 class MockBackend(BaseBackend):
@@ -105,6 +151,7 @@ class MockBackend(BaseBackend):
         self.owned = None
         self.state = 0
         self.mode = 3
+        self.grippers = {'l': 100.0, 'r': 100.0}
         self.waist = WaistPlanner(Path(__file__).resolve().parent.parent/'models/waist.urdf')
         self.parts = {}
         for key, part in PARTS.items():
@@ -123,20 +170,20 @@ class MockBackend(BaseBackend):
     def _execute_endpoint(self, plan, speed):
         key=plan['part'];start=plan['start_deg'];target=plan['target_deg']
         try:
-            with self.lock:self.state=1
+            with self.lock:self.state=2
             for i in range(1,31):
                 self.check_abort()
                 with self.lock:self.parts[key]['degrees']=[a+(b-a)*i/30 for a,b in zip(start,target)]
                 time.sleep(.02)
         finally:
-            with self.lock:self.state=0
+            with self.lock:self.state=1 if self.owned is not None else 0
 
     def _images(self):
         from PIL import Image, ImageDraw
         seq = 0
         while not self.stop_frames.is_set():
             seq += 1
-            for n, key in enumerate(self.settings.cameras):
+            for n, key in enumerate((*self.settings.cameras,'head_depth')):
                 image = Image.new('RGB', (640, 360), (17 + 8*n, 30 + 5*n, 48 + 7*n))
                 draw = ImageDraw.Draw(image)
                 for x in range(0, 640, 40): draw.line((x, 0, x, 360), fill=(40, 55, 73))
@@ -154,9 +201,10 @@ class MockBackend(BaseBackend):
             parts = copy.deepcopy(self.parts)
             for p in parts.values():
                 p['out_of_limits'] = [i+1 for i, (q, lo, hi) in enumerate(zip(p['degrees'], p['lower_deg'], p['upper_deg'])) if not lo <= q <= hi]
-            return dict(ready=True, healthy=True, feedback_age_ms=0, state=self.state,
+            return dict(ready=True, healthy=True, feedback_age_ms=0, state=self.state, session_phase=0,
                         powered_mask=PARTS[self.owned].mask if self.owned else 0,
                         robot_mode=self.mode, profile=1, parts=parts,
+                        grippers={'l': {'opening': self.grippers['l']}, 'r': {'opening': self.grippers['r']}},
                         diagnostics='MOCK：模拟反馈', cameras=self.camera_state(), waist=self.waist_state(parts['b']['degrees']))
 
     def preview_lift(self, height, guard=None):
@@ -178,7 +226,7 @@ class MockBackend(BaseBackend):
             self.power_on('b')
             for segment in checks['segments']:
                 self.check_abort()
-                with self.lock: self.state = 1
+                with self.lock: self.state = 2
                 for i in range(1, 21):
                     self.check_abort()
                     with self.lock:
@@ -200,7 +248,7 @@ class MockBackend(BaseBackend):
                 raise RuntimeError('请先下电当前分区')
             p = self.parts[key]
             plan_joint(p['degrees'], p['lower_deg'], p['upper_deg'], 1, '+0')
-            self.owned = key; self.mode = PARTS[key].mode
+            self.owned = key; self.mode = PARTS[key].mode; self.state = 1
 
     def move(self, key, axis, delta, speed, max_step):
         self.check_abort()
@@ -209,15 +257,21 @@ class MockBackend(BaseBackend):
             if self.owned != key: raise RuntimeError('请先给所选分区上电')
             p = self.parts[key]; start = p['degrees'].copy()
             target = plan_joint(start, p['lower_deg'], p['upper_deg'], axis, f'{delta:+.10f}', max_step)
-            self.state = 1
+            self.state = 2
         try:
             for i in range(1, 21):
                 self.check_abort()
                 with self.lock: self.parts[key]['degrees'] = [a+(b-a)*i/20 for a,b in zip(start,target)]
                 time.sleep(0.015)
         finally:
-            with self.lock: self.state = 0
+            with self.lock: self.state = 1 if self.owned is not None else 0
         return {'target_deg': target, 'actual_deg': target, 'simulated': True}
+
+    def gripper_open(self, side, opening):
+        self.check_abort()
+        opening = validate_opening(opening)
+        with self.lock: self.grippers[side] = opening
+        return {'side': side, 'opening': opening, 'initialized': True, 'simulated': True}
 
     def power_off(self):
         with self.lock: self.owned = None; self.mode = 3; self.state = 0
@@ -302,7 +356,7 @@ def create_ros_backend(settings):
                 except Exception as exc: self.waist_error = str(exc)
                 self.cached_limits = {k: self.robot.limits(k) for k in PARTS}
                 self.image_subs = []
-                for key, info in settings.cameras.items():
+                for key, info in {**settings.cameras,'head_depth':{'topic':'/camera/head/depth/image_raw'}}.items():
                     def receive(msg, key=key):
                         with self.image_lock: self.images[key] = (time.monotonic(), msg)
                     self.image_subs.append(self.robot.node.create_subscription(Image, info['topic'], receive, qos_profile_sensor_data))
@@ -328,13 +382,15 @@ def create_ros_backend(settings):
                     if seen.get(key) == at: continue
                     seen[key] = at
                     try:
-                        channels = {'rgb8':3, 'bgr8':3, 'rgba8':4, 'bgra8':4, 'mono8':1}.get(msg.encoding)
-                        if channels is None: raise ValueError('不支持图像编码 '+msg.encoding)
-                        raw = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.step)
-                        frame = raw[:, :msg.width*channels].reshape(msg.height, msg.width, channels)
-                        if msg.encoding == 'rgb8': frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
-                        elif msg.encoding == 'rgba8': frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
-                        elif msg.encoding == 'bgra8': frame = cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+                        if key=='head_depth':frame=depth_preview(msg)
+                        else:
+                            channels = {'rgb8':3, 'bgr8':3, 'rgba8':4, 'bgra8':4, 'mono8':1}.get(msg.encoding)
+                            if channels is None: raise ValueError('不支持图像编码 '+msg.encoding)
+                            raw = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.step)
+                            frame = raw[:, :msg.width*channels].reshape(msg.height, msg.width, channels)
+                            if msg.encoding == 'rgb8': frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+                            elif msg.encoding == 'rgba8': frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
+                            elif msg.encoding == 'bgra8': frame = cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
                         if msg.width > 960: frame = cv2.resize(frame, (960, round(msg.height*960/msg.width)))
                         ok, buf = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
                         if not ok: raise RuntimeError('JPEG 编码失败')
@@ -372,10 +428,18 @@ def create_ros_backend(settings):
                                       lower_deg=lo, upper_deg=hi, out_of_limits=[i+1 for i,(v,a,b) in enumerate(zip(q,lo,hi)) if not a <= v <= b])
                 with robot.lock:
                     age = max(time.monotonic()-robot.latest[t][0] for t in ('/inex/system_status','/inex/joint_states','/diagnostics'))
+                grippers = {}
+                for side, topic in (('l', '/motion_ctl/gripper/left/state'), ('r', '/motion_ctl/gripper/right/state')):
+                    try:
+                        msg = robot.get(topic, max_age=2.0)
+                        grippers[side] = {'opening': float(msg.position[0]) if msg.position else None}
+                    except (RuntimeError, IndexError, ValueError):
+                        grippers[side] = {'opening': None}
                 controller = next(s for s in diagnostic.status if s.name == 'inex_controller')
                 return dict(ready=True, healthy=healthy, error=error, feedback_age_ms=round(age*1000),
-                            state=status.state, robot_mode=status.robot_mode, powered_mask=status.powered_mask,
-                            profile=status.profile, parts=parts, diagnostics=controller.message,
+                            state=status.state, session_phase=status.session_phase,
+                            robot_mode=status.robot_mode, powered_mask=status.powered_mask,
+                            profile=status.profile, parts=parts, grippers=grippers, diagnostics=controller.message,
                             cameras=self.camera_state(), waist=self.waist_state(parts['b']['degrees']),
                             watchdog=watchdog)
             except Exception as exc:
@@ -391,6 +455,15 @@ def create_ros_backend(settings):
             self.check_abort()
             self.robot.move(key, axis, f'{delta:+.10f}', speed, max_step, motion_timeout=900)
             return {'actual_deg': self.robot.angles(key), 'simulated': False}
+
+        def gripper_open(self, side, opening):
+            self.check_abort()
+            opening = validate_opening(opening)
+            side_num = {'l': 1, 'r': 2}[side]
+            if side_num not in self.robot.grippers_initialized or side_num not in self.robot.gripper_configured:
+                self.robot.gripper_init(side_num)
+            self.robot.gripper_open(side_num, opening)
+            return {'side': side, 'opening': opening, 'initialized': True, 'simulated': False}
 
         def native_fk(self, key):
             from scipy.spatial.transform import Rotation
@@ -426,13 +499,14 @@ def create_ros_backend(settings):
                 for other,p in PARTS.items():
                     values=target if other==key else robot.angles(other)
                     setattr(goal,p.goal_field,list(values)+[0.]*(p.capacity-len(values)))
-                guard();deadline=time.monotonic()+120
+                from .endpoint import SEGMENT_TIMEOUT_SECONDS
+                guard();deadline=time.monotonic()+SEGMENT_TIMEOUT_SECONDS
                 robot.goal_handle=robot.wait_future(client.send_goal_async(goal),3)
                 if not robot.goal_handle.accepted:raise RuntimeError('控制器拒绝末端关节 PTP')
                 robot.motion_keepalive=True;robot.last_motion_heartbeat=0.
                 result=robot.wait_future(robot.goal_handle.get_result_async(),max(0,deadline-time.monotonic()),guard)
                 if result.status!=4 or not result.result.success or result.result.code!=0:raise RuntimeError('末端动作失败：'+str(result.result))
-                self.last_endpoint_report['joint_feedback']=wait_for_endpoint(lambda:robot.angles(key),target,guard,max(0,deadline-time.monotonic()))
+                return wait_for_endpoint(lambda:robot.angles(key),target,guard,max(0,deadline-time.monotonic()))
             except BaseException:
                 robot.stop()
                 raise

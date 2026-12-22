@@ -16,7 +16,7 @@ def main():
     token = (Path(__file__).resolve().parents[2]/'.api-token').read_text().strip()
     report = {'backend': 'mock', 'checks': [], 'results': {}}
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True,args=['--no-proxy-server'])
         context = browser.new_context(viewport={'width': 1440, 'height': 1000}, accept_downloads=True)
         page = context.new_page()
         errors = []
@@ -77,7 +77,7 @@ def main():
         report['checks'].append('UI create/capture/fit/chart/raw modal/export, 36 samples, stale result after origin edit')
 
         config={'name':'浏览器验收 · 手眼 MOCK','camera':'wrist_a','mode':'handeye',
-                'board':{'columns':8,'rows':5,'square_mm':100},'mount':'left',
+                'board':{'columns':8,'rows':5,'square_mm':100},'mount':'right',
                 'serial_confirmed':True,'board_and_base_fixed':True}
         hand=api('/api/sessions',config)['id']
         collect(hand)

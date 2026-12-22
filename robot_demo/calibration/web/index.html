@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iNex · 相机标定工作台</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script><script defer src="/static/automation.js"></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iNex · 相机标定工作台</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script><script defer src="/static/teleop.js"></script><script defer src="/static/automation.js"></script></head>
 <body>
 <header><a class="brand" href="/">iN<span>ex</span><strong>相机标定工作台<small>CAMERA CALIBRATION / RAW DATA</small></strong></a><div class="header-right"><span id="backend" class="badge">未连接</span><span class="readonly">自动流程可运动</span><a href="http://127.0.0.1:8000/" target="_blank" rel="noopener">打开机器人控制页 ↗</a></div></header>
 <main>
@@ -9,6 +9,19 @@
 <div class="workspace">
 <section class="vision">
  <div class="panel viewer-panel"><div class="panel-top"><div><h2 id="camera-title">头部相机</h2><small id="frame-meta">等待原始图像</small></div><span id="detected" class="badge">等待棋盘</span></div><div class="viewer"><img id="live" alt="原始分辨率图像与棋盘角点预览"><canvas id="roi-overlay" aria-label="深度采集区域"></canvas><div id="live-placeholder">连接后显示原始画面<br><small>紫色圆圈为棋盘原点 0，红/绿箭头为板上 X/Y</small></div><span class="viewer-label">RAW RESOLUTION / PNG CAPTURE</span></div><div class="quality"><div><small>完整内角点</small><strong id="corner-count">—</strong></div><div><small>棋盘占画面</small><strong id="coverage">—</strong></div><div><small>清晰度指标</small><strong id="blur">—</strong></div><div><small>机器人停稳 / 时间匹配</small><strong id="stability">—</strong></div></div></div>
+ <section id="collection-guide" class="panel collection-guide hidden" aria-label="遥操作采集助手">
+  <div class="panel-top"><h2>遥操作采集助手</h2><span id="guide-state" class="badge">等待会话</span></div>
+  <p class="hint">在 8000 控制页的“末端控制”模式或自己的遥操作系统中调姿，相机随法兰运动；棋盘和底盘固定。每个新姿态停稳至少 0.5 秒，再点击采集。本页手动采集只保存图像和实际反馈，不接管手臂；遥操作期间不要启动下方程序自动运动。</p>
+  <p class="hint">配合网页末端控制时，建议将控制页和标定页放在两个窗口并排显示。8000 控制页切到后台标签或最小化时仍会按原规则停止并释放控制；保持两个窗口可见可减少反复接管。</p>
+  <p id="guide-camera" class="hint"></p>
+  <div id="guide-live" class="guide-live" role="status">建立外参会话后检查完整角点、时间匹配、停稳和新姿态。</div>
+  <div id="guide-current" class="hint">等待当前视角</div>
+  <div id="guide-metrics" class="guide-metrics"></div>
+  <div class="guide-plots"><div><strong>画面内角点覆盖 · 3×3</strong><canvas id="guide-image" width="420" height="315" aria-label="训练与验证角点覆盖图"></canvas><small>每格 T/V 为涉及该格的训练/验证图数；画面覆盖是建议，不等于手眼多轴激励。</small></div><div><strong>棋盘法向视角 · 横 / 纵倾角</strong><canvas id="guide-angles" width="420" height="315" aria-label="棋盘视角覆盖散点图"></canvas><small>蓝：训练　橙：独立验证　绿：当前。多采不同倾角，避免只平移或重复同一视角。</small></div></div>
+  <ul id="guide-next" class="guide-next"></ul>
+  <div class="guide-actions"><button id="guide-refresh" type="button">重新评估已采数据</button><button id="guide-export" type="button">导出数据 / 外参质量报告 JSON</button></div>
+  <p class="hint">最低 12 张训练 + 3 张独立验证，建议 24 + 6；验证姿态不能与训练集重复。完整内角点为 40/40（当前 8×5），不代表已覆盖整个画面。焦点在页面空白处时可按空格采集。</p>
+ </section>
  <div id="camera-grid" class="camera-grid"></div>
  <div class="panel note"><strong>采集前核对棋盘原点</strong><p>手眼标定时，在棋盘一个固定角旁贴上可辨识的原点标记，使预览中的紫圈始终对应同一物理内角点。若相差 180°，勾选“反转角点顺序”。普通棋盘没有编码 ID，程序无法替你识别这个标记。</p></div>
 </section>
@@ -38,7 +51,7 @@
  <details><summary>运行记录</summary><pre id="auto-events">尚未执行</pre></details>
  <p class="hint">复用 8000 控制服务的独占租约、心跳、到位检查与独立看门狗。预览检查关节限位和完整 FK 位移，不包含环境避障/自碰撞规划。棋盘丢失、原点跟踪歧义、关节不到位、故障或页面心跳中断会停止，失败/停止时不自动回起点。此页关闭或切到后台也会停止；已采样本保留，候选参数不会自动应用。</p>
 </section>
-<section class="panel result"><p id="kinematics-hint" class="hint" role="status"></p><div class="panel-top"><div><h2>结果与独立验证</h2><small id="result-note">尚未求解。修改样本、分组或原点后，旧结果将标记为过期。</small></div><span id="result-status" class="badge">无结果</span></div><div id="result-summary" class="result-summary"></div><div class="chart-heading"><strong id="chart-label">逐样本误差</strong><select id="chart-metric"><option value="position">位置 / 重投影</option><option value="rotation">旋转误差</option></select></div><canvas id="error-chart" height="220" aria-label="训练与独立验证逐样本误差图"></canvas><div id="chart-tooltip"></div><details><summary>参数矩阵、指标与来源 JSON</summary><pre id="result-json">{}</pre></details></section>
+<section class="panel result"><p id="kinematics-hint" class="hint" role="status"></p><div class="panel-top"><div><h2>结果与独立验证</h2><small id="result-note">尚未求解。修改样本、分组或原点后，旧结果将标记为过期。</small></div><span id="result-status" class="badge">无结果</span></div><div id="result-summary" class="result-summary"></div><div id="handeye-quality" class="handeye-quality hidden"><h3>外参与数据质量校验</h3><div id="handeye-quality-metrics" class="guide-metrics"></div><ul id="handeye-quality-notes"></ul><p class="hint">验证图不参与外参及固定棋盘参考拟合。固定板一致性、算法一致性和子集稳定性仍不能代替实物绝对精度验收。</p></div><div class="chart-heading"><strong id="chart-label">逐样本误差</strong><select id="chart-metric"><option value="position">位置 / 重投影</option><option value="rotation">旋转误差</option></select></div><canvas id="error-chart" height="220" aria-label="训练与独立验证逐样本误差图"></canvas><div id="chart-tooltip"></div><details><summary>参数矩阵、指标与来源 JSON</summary><pre id="result-json">{}</pre></details></section>
 <section class="panel samples"><div class="panel-top"><div><h2>样本档案</h2><small>原始数据保留；排除、改分组、反转原点均可恢复。点击缩略图检查原图。</small></div><span id="sample-count">0 个样本</span></div><div class="table-wrap"><table><thead><tr><th>原图</th><th>样本 / 采集时刻</th><th>分组</th><th>角点与清晰度 / 深度</th><th>图像—关节 / 停稳</th><th>原点</th></tr></thead><tbody id="samples-body"><tr><td colspan="6">建立会话后开始采集</td></tr></tbody></table></div></section>
 <section class="panel workflow"><h2>使用顺序</h2><ol><li>核对序列号及 8 × 5、100 mm 棋盘规格。</li><li>验证或重新拟合彩色内参，使用独立样本检查。</li><li>固定棋盘和底盘，分别采集左右腕或头部的多轴姿态。</li><li>检查分散度、独立验证和实际毫米误差，再导出应用。</li></ol><p>手眼求解输出相机光学系到选定法兰/头部系的固定变换。头部与腰部改变姿态时，使用完整机器人 FK 更新基座到相机的关系。深度拟合仅生成应用层一维修正，不代替厂家双目重标定。</p></section>
 <footer>iNex calibration v1.1 <span>原始 PNG · 采集时间戳 · 完整机器人 FK · 候选参数版本</span></footer>

@@ -2,13 +2,15 @@
 
 从开机到 ROS/相机检查、8000/8001 启动、电脑隧道和交接备份，统一见[工作区根目录 README](../README.md)。本文件侧重应用和 API；历史验证记录不代表服务当前在线。
 
-新增 **RGB-D 选点 → base_link 三维坐标 → 末端 IK / 绝对及相对控制**，使用头部 J3 修正后的外参；入口仍为 8000 控制页。操作、TCP 定义、测量导出和接口见 [感知与末端控制说明](PERCEPTION_CONTROL.md)。
+新增 **RGB-D 选点 → base_link 三维坐标 → 末端 IK / 绝对及相对控制**，使用头部 J3 修正后的外参；入口仍为 8000 控制页。新版左右栏布局、统一接管、四宫格和日志见 [控制台操作说明](CONSOLE_GUIDE.md)；TCP 定义和接口见 [感知与末端控制说明](PERCEPTION_CONTROL.md)。
 
-FastAPI 服务运行在机器人上，复用现有 iNex ROS 2 驱动；HTML 页面和 Python client 运行在电脑侧。支持 22 个有效关节角度、可调步长单轴控制、三路彩色图像和状态消息接收。
+FastAPI 服务运行在机器人上，复用现有 iNex ROS 2 驱动；HTML 页面和 Python client 运行在电脑侧。支持 22 个有效关节角度、可调步长单轴控制、左右夹爪开闭（开口比例 0～100%）、四宫格实时感知（头部 RGB/深度、左右腕彩色）和状态消息接收。
 
 使用说明：[机器人操作说明 V1.1.2](docs/iNex机器人操作说明_V1.1.2.md)；[相机参数检查与标定指南](docs/iNex相机参数检查与标定指南_20261216.md)。2026-12-16 已只读导出三台相机的 6 组内参及相机内部外参，重复导出工具见 [calibration/README.md](calibration/README.md)。
 
 新增可直接启动的 [相机标定工作台 v1.1](calibration/README.md)：独立 FastAPI 服务位于 8001，提供三路原图、8 × 5 / 100 mm 棋盘采集、内参验证/拟合、左右腕和头部安装外参、深度平面/尺度验证及结果导出。电脑执行 `bash robot_demo/connect_calibration.sh` 后打开 `http://127.0.0.1:8001/`；机器人重启后执行 `bash robot_demo/run_calibration_robot.sh`。自动流程可通过 8000 独占控制租约移动头部或对应腕部，采集后自动求解；先预览具体轨迹，再在页面确认启动。
+
+腕部外参支持[末端遥操采集](calibration/TELEOP_HANDEYE.md)：8000 末端模式负责调姿，8001 停稳后保存原图和实际 FK，显示数量/覆盖/视角提示并做数据与外参质量评估。右腕 A 对应右法兰，左腕 B 对应左法兰；两相机分别建立会话，建议各 24 训练 + 6 独立验证。两个页面放在独立可见窗口；手动标定页不申请控制租约。在线密钥为电脑 `.api-token-robot`，与离线 `.api-token` 区分。既有头部参数和标定会话保留。
 
 ```mermaid
 flowchart LR
@@ -22,16 +24,19 @@ flowchart LR
 ## 当前实现
 
 - 状态：左右臂各 7 轴、躯干 5 轴、头部 3 轴，按名称与实际轴数匹配，排除填充轴；角度统一为度。
-- 关节控制：接管控制 → 目标分区上电 → 点击对应 Jn 的 `− / ＋`。网页角度步长 1～10°，默认 1°，快捷选项 1/2/5/10°；速度默认 1%。服务单次角度上限默认 10°，可用 `--max-step-deg` 调低。
+- 关节控制：一次接管控制 → 点击对应 Jn（自动准备/切换目标分区） 的 `− / ＋`。网页角度步长 1～10°，默认 1°，快捷选项 1/2/5/10°；速度默认 1%。服务单次角度上限默认 10°，可用 `--max-step-deg` 调低。
 - 腰部整体抬升：每次从当前高度额外升高 1～30 cm，默认 5 cm，快捷选项 1/5/10/20/30 cm；独立抬升速度 0.1～2%，默认 1%。可先点击“检查抬升路径”，只计算、不上电。执行前重新检查整条路径，再自动躯干上电、分成不超过 5 cm 的 PTP、结束下电；保持 J4/J5，监测躯干姿态及质心。
-- 三路图像：头部、D405 `260322274065`、D405 `260322276369`。现场已确认 A（260322274065）为右腕、B（260322276369）为左腕，网页按此显示。
-- 状态默认 10 Hz；三路概览图像编码/转发上限 8 Hz，保留最新帧，不积压历史帧；头部概览最大宽度 960 像素。RGB-D 选点面板另取 1280×720 头部彩色图和配准深度，不使用概览缩略图测量。
+- 四宫格图像：头部 RGB/配准深度、D405 `260322274065`、D405 `260322276369`。现场已确认 A（260322274065）为右腕、B（260322276369）为左腕，网页按此显示。
+- 状态默认 10 Hz；三路概览图像编码/转发上限 8 Hz，保留最新帧，不积压历史帧；头部概览最大宽度 960 像素。头部四宫格使用原始分辨率彩色图和配准深度，不使用概览缩略图测量；持续轮询，不在选点后暂停。配准不可用时降级显示原始流并禁用坐标选点。
 - 单控制租约，不叠加运动命令；心跳每秒续约，5 秒无续约则停止并下电本会话分区。切后台/离开控制页主动释放，网络失败仍有超时清理。
 - 继承原控制器的实时反馈、限位、模式、故障诊断、动作业务结果、到位误差检查和独立进程看门狗。普通 API 读取不会上电。
 - 腰部面板显示的是 URDF 正解推算的躯干高度，基于机器人基座坐标，不是外部测距值。1～30 cm 是输入范围，实际可升高量受当前姿态、运动学和原软限位约束；完整请求任一段不合法则整次拒绝，不执行合法前缀。网页不执行超限最低停靠位自动恢复，原终端停靠恢复流程继续保留。
-- 感知与末端：头部 RGB-D 选点输出 base_link XYZ；左右臂支持绝对/相对目标、只算 IK、执行预览和关节 PTP。执行时单次 TCP 总位移 ≤300 mm、姿态变化 ≤10°、每关节变化 ≤min(10°, 服务步长上限)，速度 0.1～2%；路径没有环境/自碰撞规划，TCP 不保证直线。
-- 夹爪参考点：显示 URDF/STL 的 D/U 表面点和 M 虚拟中点，可与图像同一时刻的感知点比较；模型不补偿真实开口，不是已标定 TCP。
-- 网页尚未接入夹爪开合、底盘和 ServoJ/ServoL。夹爪实机命令使用独立 CLI，见 [robot_smoke](../robot_smoke/README.md)。
+- 感知与末端：头部 RGB-D 选点输出 base_link XYZ；左右臂在末端模式中支持绝对/相对目标、分段 IK 路径预览和关节 PTP，明确显示起终点及每段目标。总目标 ≤300 mm，自动分为每段 ≤100 mm 分别求 IK，并以前段解作为后段起点；每段关节变化 ≤min(10°, 服务步长上限)，必要时继续细分，总姿态变化 ≤10°，速度 0.1～2%；全部分段通过预览后逐段等待反馈到位，再继续下一段。路径没有环境/自碰撞规划，TCP 不保证直线。
+- 控制台已移除夹爪模型参考点/误差对比等调试面板，底层 API 保留；底部统一运行日志记录控制、IK 和失败原因，可筛选/导出。
+- 夹爪开闭：左右夹爪可分别设置开口比例 0～100%（0 闭合，100 张开）；无需给手臂上电，首次设置会自动初始化夹爪（可能引起夹爪动作）。开口命令异步下发，不把缓存状态视作硬件到位确认。
+- 网页尚未接入底盘和 ServoJ/ServoL；原终端手动夹爪/关节命令见 [robot_smoke](../robot_smoke/README.md)。
+
+`POST /api/control/lease` 新增可选 `automatic_power: true`，网页启用后按需切换分区；缺省 false 保持旧手动上电契约。接管本身不自动上电。本版已于 2026-12-22 部署在线 8000，完成真实反馈/四路图像、选点与 SDK IK 规划联调，尚未执行真机自动分区切换或移动验收。在线登录使用 `.api-token-robot`，模拟使用 `.api-token`；两种 Cookie 已隔离。
 
 ## 1. 本机模拟运行
 
@@ -143,11 +148,13 @@ Python/API 调用使用 `Authorization: Bearer <API_TOKEN>`；浏览器通过 `P
 | GET `/api/state` | 当前状态快照、所有有效关节、限位及控制状态 |
 | WS `/ws/state` | 持续推送相同结构的状态消息 |
 | POST `/api/control/lease` | 接管控制，JSON：`{"owner":"client-name"}`；返回租约 id |
+| GET `/api/logs?after=0&limit=200` | 关键控制、IK、故障日志，返回 cursor/stream_id；需要认证 |
 | POST `/api/control/heartbeat` | 续约；不会自动上电 |
 | DELETE `/api/control/lease` | 释放控制并停止/下电本服务分区 |
 | POST `/api/control/power-on` | JSON：`{"part":"l"}`；分区可选 l/r/b/h |
 | POST `/api/control/power-off` | 下电本服务拥有的分区 |
 | POST `/api/control/jog` | JSON：`{"part":"l","axis":7,"delta_deg":0.5,"speed_scale":0.01}` |
+| POST `/api/control/gripper` | 设置左右夹爪开口比例，JSON：`{"part":"gl","opening":80}`；part 为 gl/gr，opening 0～100；首次使用自动初始化 |
 | POST `/api/waist/preview` | 只读检查完整抬升路径，JSON：`{"height_cm":10}`；不要求控制租约 |
 | POST `/api/control/lift` | 整体抬升，JSON：`{"height_cm":10,"speed_scale":0.01}`；需控制租约且所有分区下电 |
 | GET `/api/waist/last-report` | 最近一次抬升的分段目标、实际反馈、误差与稳定等待结果；失败后也可查询 |
@@ -160,12 +167,12 @@ Python/API 调用使用 `Authorization: Bearer <API_TOKEN>`；浏览器通过 `P
 | GET `/api/endpoint/state?part=l` | 当前实际法兰位姿、夹爪参考坐标及 SDK/URDF 核对，part 为 l/r；冻结图像时刻的参考由选点响应返回 |
 | GET `/api/gripper/references` | 夹爪表面模型点、虚拟中点和来源 |
 | POST `/api/endpoint/preview` | 绝对/相对目标的 IK 与路径预览；`ik_only:true` 只计算、禁止执行 |
-| POST `/api/control/endpoint` | 执行有效预览，JSON：`{"plan_id":"...","confirmed":true,"speed_scale":0.01}`；需控制租约及对应手臂上电 |
+| POST `/api/control/endpoint` | 执行有效预览，JSON：`{"plan_id":"...","confirmed":true,"speed_scale":0.01}`；需控制租约；统一接管模式自动准备对应手臂，旧客户端仍需显式上电 |
 | GET `/api/endpoint/last-report` | 最近末端动作的反馈、实际到位检查与诊断 |
 
 上电/下电/点动返回 HTTP 202 和 job，不代表动作完成。必须轮询 job 至 `succeeded`，或检查网页最终结果。STOP 的 202 只代表请求已接收，应继续检查 `control.stopping=false`、`powered_mask=0`；如果失败会显示 `last_error`。软件停止不能替代物理急停，夹爪也不在该停止功能的保证范围内。
 
-整体抬升同样返回 202 和 job，客户端最长等待 6000 秒，底层单段等待按速度比例调整；10° 低速关节点动的等待上限为 900 秒，避免沿用原微动的 30 秒上限而提前中止。等待期间继续监测反馈、质心与控制心跳，停止按钮始终可用。WebSocket `waist` 提供模型高度、累计抬升量、请求量和已完成段数。抬升前先用分区“下电”按钮关闭已有分区，再点击“整体抬升”；无需手动给躯干上电。Python client 可用 `await client.preview_lift(10)` 和控制上下文内的 `await client.lift(10)`。
+整体抬升同样返回 202 和 job，客户端最长等待 6000 秒，底层单段等待按速度比例调整；10° 低速关节点动的等待上限为 900 秒，避免沿用原微动的 30 秒上限而提前中止。等待期间继续监测反馈、质心与控制心跳，停止按钮始终可用。WebSocket `waist` 提供模型高度、累计抬升量、请求量和已完成段数。新版网页统一接管后可直接抬升，服务自动确认原本服务分区下电；旧客户端缺省仍需先显式下电。无需手动给躯干上电。Python client 可用 `await client.preview_lift(10)` 和控制上下文内的 `await client.lift(10)`。
 
 常见状态码：401 未认证；403 只读或跨来源；409 控制权冲突/已有命令；422 无效参数；503 反馈或图像未就绪。运动目标超限由底层拒绝，job 为 failed，并执行分区清理。禁止根据 HTTP 202 或 ROS action 外层成功状态单独判定到位。
 
@@ -185,7 +192,7 @@ bash /home/user/robot_smoke/start_discovered_cameras.sh
 
 可在服务启动前设置 `INEX_CAMERAS_JSON` 为恰好含 `head`、`wrist_a`、`wrist_b` 的 JSON 对象。每项需要 `label` 与 `topic`。默认 A 为右腕、B 为左腕；也可替换为其他彩色 Image 话题。支持 rgb8、bgr8、rgba8、bgra8、mono8。
 
-三路 MJPEG 是彩色概览；头部 RGB-D 由 `/api/perception/head/frame` 单独提供。选点还依赖匹配的 CameraInfo、depth→color 内部 TF、深度单位、完整关节反馈以及 `config/head_extrinsics.yaml`。标定页求解不会自动覆盖此配置，应用新外参见根目录 README 第 5.4 节。
+三路彩色 MJPEG 兼容原客户端，另有 `/api/cameras/head_depth/stream.mjpg` 原始深度预览；头部 RGB-D 由 `/api/perception/head/frame` 单独提供。选点还依赖匹配的 CameraInfo、depth→color 内部 TF、深度单位、完整关节反馈以及 `config/head_extrinsics.yaml`。标定页求解不会自动覆盖此配置，应用新外参见根目录 README 第 5.4 节。
 
 ## 6. 联调验证
 

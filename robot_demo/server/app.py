@@ -6,7 +6,7 @@ import time
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .backends import MockBackend, create_ros_backend
 from .control import Controller, ControlError
 from .settings import Settings
-from .endpoint import MAX_ENDPOINT_DISTANCE_MM, MAX_PATH_EXCURSION_MM
+from .endpoint import MAX_ENDPOINT_DISTANCE_MM, MAX_ENDPOINT_REQUEST_MM, MAX_PATH_EXCURSION_MM, MAX_ENDPOINT_SEGMENTS
 
 STATIC = Path(__file__).resolve().parent.parent / 'static'
 PartKey = Literal['l', 'r', 'b', 'h']
@@ -33,6 +33,7 @@ class Login(Body):
 
 class Lease(Body):
     owner: str = Field(default='网页控制台', min_length=1, max_length=40)
+    automatic_power: bool = Field(default=False,strict=True)
 
 
 class Power(Body):
@@ -44,6 +45,11 @@ class Jog(Body):
     axis: int = Field(strict=True, ge=1, le=7)
     delta_deg: Number = Field(gt=-10.0000001, lt=10.0000001)
     speed_scale: Number = Field(default=0.01, gt=0, le=0.05)
+
+
+class Gripper(Body):
+    part: Literal['gl', 'gr']
+    opening: Number = Field(ge=0, le=100)
 
 
 class Lift(Body):
@@ -58,6 +64,7 @@ class PointPick(Body):
     frame_id: str = Field(pattern=r'^[a-f0-9]{32}$')
     u: int = Field(strict=True,ge=0,le=8191)
     v: int = Field(strict=True,ge=0,le=8191)
+    space: Literal['color','depth']='color'
 
 
 class EndpointPreview(Body):
@@ -98,7 +105,10 @@ def create_app(settings=None, backend_factory=None):
 
     def valid_token(connection):
         auth = connection.headers.get('authorization', '')
-        token = auth[7:] if auth.startswith('Bearer ') else connection.cookies.get('inex_session', '')
+        # Cookies are scoped by host, not TCP port. Keep local MOCK and forwarded
+        # ROS logins distinct; accept the old name only for existing sessions.
+        token = auth[7:] if auth.startswith('Bearer ') else connection.cookies.get(
+            'inex_session_'+settings.backend, connection.cookies.get('inex_session', ''))
         return bool(token) and secrets.compare_digest(token.encode(), settings.token.encode())
 
     bearer = HTTPBearer(auto_error=False)
@@ -118,12 +128,14 @@ def create_app(settings=None, backend_factory=None):
 
     @app.exception_handler(ControlError)
     async def control_error(request, exc):
+        app.state.controller.events.add('ERROR' if exc.status>=500 else 'WARN','api',exc.message,path=request.url.path,throttle=2)
         return JSONResponse({'detail': exc.message}, status_code=exc.status)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
         # Do not echo raw non-finite JSON numbers (or secrets) in error bodies.
         detail = [{k: item[k] for k in ('loc', 'msg', 'type')} for item in exc.errors()]
+        app.state.controller.events.add('WARN','api','请求参数校验失败',path=request.url.path,throttle=2)
         return JSONResponse({'detail': detail}, status_code=422)
 
     @app.get('/', include_in_schema=False)
@@ -140,7 +152,7 @@ def create_app(settings=None, backend_factory=None):
         if not same_origin(request): raise HTTPException(403, '不接受跨来源请求')
         if not secrets.compare_digest(body.token.encode(), settings.token.encode()): raise HTTPException(401, '访问密钥不正确')
         response = JSONResponse({'authenticated': True})
-        response.set_cookie('inex_session', settings.token, httponly=True, samesite='strict',
+        response.set_cookie('inex_session_'+settings.backend, settings.token, httponly=True, samesite='strict',
                             secure=request.url.scheme == 'https', max_age=28800)
         return response
 
@@ -157,14 +169,19 @@ def create_app(settings=None, backend_factory=None):
                 'endpoint_available':app.state.controller.backend.endpoint is not None,
                 'endpoint_error':app.state.controller.backend.endpoint_error,
                 'endpoint_max_distance_mm':MAX_ENDPOINT_DISTANCE_MM,'endpoint_max_path_excursion_mm':MAX_PATH_EXCURSION_MM,
+                'endpoint_max_request_distance_mm':MAX_ENDPOINT_REQUEST_MM,'endpoint_max_segments':MAX_ENDPOINT_SEGMENTS,
                 'endpoint_max_rotation_deg':10,
                 'tool_reference':'URDF 法兰原点；link7 → flange 的 110.5 mm 已计入 FK。模型未定义抓取 TCP，偏移默认 0。'}
 
     @app.get('/api/state', dependencies=api)
     async def state(): return app.state.controller.state()
 
+    @app.get('/api/logs',dependencies=api)
+    async def logs(after:int=Query(default=0,ge=0),limit:int=Query(default=200,ge=1,le=300)):
+        return app.state.controller.events.read(after,limit)
+
     @app.post('/api/control/lease', dependencies=api, status_code=201)
-    async def acquire(body: Lease): return app.state.controller.acquire(body.owner)
+    async def acquire(body: Lease): return app.state.controller.acquire(body.owner,body.automatic_power)
 
     @app.post('/api/control/heartbeat', dependencies=api)
     async def heartbeat(x_control_lease: str | None = Header(default=None)):
@@ -192,6 +209,10 @@ def create_app(settings=None, backend_factory=None):
         return app.state.controller.submit(x_control_lease, 'jog', part=body.part, axis=body.axis,
                                            delta=body.delta_deg, speed=body.speed_scale)
 
+    @app.post('/api/control/gripper', dependencies=api, status_code=202)
+    async def gripper(body: Gripper, x_control_lease: str | None = Header(default=None)):
+        return app.state.controller.submit(x_control_lease, 'gripper', side=body.part[1], opening=body.opening)
+
     @app.post('/api/control/stop', dependencies=api, status_code=202)
     async def stop(): return app.state.controller.stop()
 
@@ -203,13 +224,14 @@ def create_app(settings=None, backend_factory=None):
         return instance
 
     @app.get('/api/perception/head/frame',dependencies=api)
-    async def head_frame():
-        try:return await asyncio.to_thread(feature('perception').capture)
+    async def head_frame(depth_view:Literal['native','aligned','aligned_raw']='aligned_raw',
+                         depth_range:Literal['auto','1.5','3','5']='3',include_references:bool=True):
+        try:return await asyncio.to_thread(feature('perception').capture,depth_view,depth_range,include_references)
         except Exception as exc:raise HTTPException(503,str(exc)) from exc
 
     @app.post('/api/perception/head/point',dependencies=api)
     async def head_point(body:PointPick):
-        try:return await asyncio.to_thread(feature('perception').point,body.frame_id,body.u,body.v)
+        try:return await asyncio.to_thread(feature('perception').point,body.frame_id,body.u,body.v,body.space)
         except ValueError as exc:raise HTTPException(422,str(exc)) from exc
 
     @app.get('/api/endpoint/state',dependencies=api)
@@ -228,8 +250,20 @@ def create_app(settings=None, backend_factory=None):
         if controller.busy or controller.stopping or preview_lock.locked():raise HTTPException(409,'已有动作或规划进行中')
         if max(abs(x) for x in body.tcp_offset_mm)>500:raise HTTPException(422,'TCP 偏移每轴应在 ±500 mm 内')
         async with preview_lock:
-            try:return await asyncio.to_thread(feature('endpoint').preview,**body.model_dump())
-            except (ValueError,RuntimeError) as exc:raise HTTPException(422,str(exc)) from exc
+            started=time.monotonic()
+            controller.events.add('INFO','ik','开始 IK 路径规划',part=body.part,mode=body.mode,xyz_mm=body.xyz_mm,ik_only=body.ik_only)
+            try:
+                plan=await asyncio.to_thread(feature('endpoint').preview,**body.model_dump())
+                controller.events.add('INFO','ik','IK 路径规划通过',plan_id=plan['id'],part=body.part,
+                                      segments=plan['segment_count'],distance_mm=round(plan['distance_mm'],3),
+                                      duration_ms=round((time.monotonic()-started)*1000))
+                for segment in plan['segments']:
+                    controller.events.add('DEBUG','ik','IK 分段目标',plan_id=plan['id'],index=segment['index'],
+                                          xyz_mm=segment['target']['xyz_mm'],joint_delta_deg=segment['joint_delta_deg'])
+                return plan
+            except (ValueError,RuntimeError) as exc:
+                controller.events.add('ERROR','ik','IK 路径规划失败',part=body.part,error=str(exc))
+                raise HTTPException(422,str(exc)) from exc
 
     @app.post('/api/control/endpoint',dependencies=api,status_code=202)
     async def endpoint_move(body:EndpointMove,x_control_lease:str|None=Header(default=None)):
@@ -282,7 +316,7 @@ def create_app(settings=None, backend_factory=None):
             pass
 
     def camera_key(camera):
-        if camera not in settings.cameras: raise HTTPException(404, '相机不存在')
+        if camera not in (*settings.cameras,'head_depth'): raise HTTPException(404, '相机不存在')
 
     @app.get('/api/cameras/{camera}/snapshot.jpg', dependencies=api)
     async def snapshot(camera: str):

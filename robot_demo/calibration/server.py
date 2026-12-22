@@ -84,7 +84,8 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
     def authorized(request:Request):
         if not same_origin(request):raise HTTPException(403,'不接受跨来源请求')
         auth=request.headers.get('authorization','')
-        actual=auth[7:] if auth.startswith('Bearer ') else request.cookies.get('inex_calibration','')
+        cookie='inex_calibration_'+app.state.source.backend
+        actual=auth[7:] if auth.startswith('Bearer ') else request.cookies.get(cookie,request.cookies.get('inex_calibration',''))
         if not actual or not secrets.compare_digest(actual.encode(),token.encode()):raise HTTPException(401,'请输入现有机器人 API 密钥')
     api=[Depends(authorized)]
     @app.middleware('http')
@@ -102,13 +103,15 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
     async def index():return FileResponse(WEB/'index.html')
     app.mount('/static',StaticFiles(directory=WEB),name='static')
     @app.get('/healthz')
-    async def health():return {'ok':True,'backend':app.state.source.backend,'hardware_access':'read_only_unless_auto_started','version':'1.1.0'}
+    async def health():return {'ok':True,'backend':app.state.source.backend,'hardware_access':'read_only_unless_auto_started','version':'1.1.0',
+                               'features':['teleop_collection_guidance','handeye_quality_review'],
+                               'manual_capture_hardware_access':'read_only'}
     @app.post('/api/session')
     async def login(body:Login,request:Request):
         if not same_origin(request):raise HTTPException(403,'不接受跨来源请求')
         if not secrets.compare_digest(body.token.encode(),token.encode()):raise HTTPException(401,'密钥不正确')
         response=JSONResponse({'authenticated':True})
-        response.set_cookie('inex_calibration',token,httponly=True,samesite='strict',secure=request.url.scheme=='https',max_age=28800)
+        response.set_cookie('inex_calibration_'+app.state.source.backend,token,httponly=True,samesite='strict',secure=request.url.scheme=='https',max_age=28800)
         return response
     @app.get('/api/status',dependencies=api)
     async def status():
@@ -145,8 +148,12 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
                 'page_closed':'发起采样的标定页面关闭或导航离开，停止并下电'}[source]
         return await app.state.automation.stop(reason)
     @app.get('/api/live/{camera}',dependencies=api)
-    async def live(camera:Literal['head','wrist_a','wrist_b'],columns:int=8,rows:int=5,square_mm:float=100,reverse:bool=False):
-        board=Board(columns=columns,rows=rows,square_mm=square_mm)
+    async def live(camera:Literal['head','wrist_a','wrist_b'],columns:int=8,rows:int=5,square_mm:float=100,reverse:bool=False,session_id:str|None=None):
+        session=app.state.engine.session_snapshot(session_id) if session_id else None
+        if session and (session['config']['camera']!=camera or session['config']['mode']=='depth'):
+            raise ValueError('预览相机/类型与所选会话不匹配')
+        board=Board.model_validate(session['config']['board']) if session else Board(columns=columns,rows=rows,square_mm=square_mm)
+        columns,rows=board.columns,board.rows
         def render():
             frame=app.state.source.frame(camera,board);image=frame.image.copy()
             corners,quality=detect(image,board,reverse)
@@ -156,15 +163,22 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
                 cv2.putText(image,'ORIGIN 0',origin,cv2.FONT_HERSHEY_SIMPLEX,.6,(220,0,230),2)
                 cv2.arrowedLine(image,origin,tuple(np.round(corners[columns-1]).astype(int)),(0,0,230),2)
                 cv2.arrowedLine(image,origin,tuple(np.round(corners[(rows-1)*columns]).astype(int)),(0,200,0),2)
+            G=None
             try:
-                _,stability=stationary_joint_sample(app.state.source.joints(),frame.stamp)
+                joint,stability=stationary_joint_sample(app.state.source.joints(),frame.stamp)
+                if session and session['config']['mode']=='handeye':
+                    if app.state.source.backend=='mock':G=app.state.source.mock_mount(board)
+                    elif model:G,_=model.fk(joint['positions'],session['config']['mount'])
+                    else:raise ValueError('机器人模型未加载，不能匹配法兰位姿')
                 stability['ready']=True
             except ValueError as exc:stability={'ready':False,'error':str(exc)}
             ok,jpeg=cv2.imencode('.jpg',image,[cv2.IMWRITE_JPEG_QUALITY,85])
             if not ok:raise ValueError('预览编码失败')
             return {'image_base64':base64.b64encode(jpeg).decode(),'quality':quality,'stability':stability,
                     'frame_id':frame.frame_id,'stamp':frame.stamp,'sequence':frame.sequence,
-                    'camera_info':frame.info,'backend':app.state.source.backend}
+                    'camera_info':frame.info,'backend':app.state.source.backend,
+                    'guidance':app.state.engine.live_guidance(session,frame,corners,quality,stability,G)
+                        if session and session['config']['mode']=='handeye' else None}
         return await asyncio.to_thread(render)
     @app.get('/api/raw/{camera}.jpg',dependencies=api)
     async def raw(camera:Literal['head','wrist_a','wrist_b'],depth:bool=False):
@@ -199,11 +213,15 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
     @app.post('/api/sessions',dependencies=api,status_code=201)
     async def create(config:Config):return await asyncio.to_thread(app.state.engine.create,config)
     @app.get('/api/sessions/{ident}',dependencies=api)
-    async def detail(ident:str):return app.state.engine.detail(ident)
+    async def detail(ident:str):return await asyncio.to_thread(app.state.engine.detail,ident)
+    @app.get('/api/sessions/{ident}/assessment',dependencies=api)
+    async def data_assessment(ident:str):
+        return await asyncio.to_thread(app.state.engine.assess,app.state.engine.session_snapshot(ident))
     @app.post('/api/sessions/{ident}/capture',dependencies=api)
     async def capture(ident:str,body:Capture):return await asyncio.to_thread(app.state.engine.capture,ident,body)
     @app.patch('/api/sessions/{ident}/samples/{sample_id}',dependencies=api)
-    async def change(ident:str,sample_id:str,body:Change):return app.state.engine.change_sample(ident,sample_id,body.role,body.reverse)
+    async def change(ident:str,sample_id:str,body:Change):
+        return await asyncio.to_thread(app.state.engine.change_sample,ident,sample_id,body.role,body.reverse)
     @app.get('/api/sessions/{ident}/samples/{sample_id}.png',dependencies=api)
     async def sample(ident:str,sample_id:str):return FileResponse(app.state.engine.image(ident,sample_id),media_type='image/png')
     @app.get('/api/sessions/{ident}/samples/{sample_id}/thumbnail.jpg',dependencies=api)
