@@ -109,6 +109,7 @@ def test_real_lift_loop_waits_after_early_action_before_next_segment_and_powerof
         def call(self,name,typ,**kwargs):
             assert (name,typ)==('send_single_point_heartbeat','SendSinglePointHeartbeat')
             self.last_frame=time.monotonic();self.frames+=1
+            return SimpleNamespace(code=0)
         def prepare_body(self,plan):self.owned='b'
         def power_off(self):
             self.q=self.angles('b');self.start_q=self.target=list(self.q);self.started=None

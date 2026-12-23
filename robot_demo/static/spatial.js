@@ -42,12 +42,13 @@ for(const id of ['depth-view','depth-range'])$(id).onchange=()=>{viewRevision++;
 async function draw(data,requestMs){
  const decoded=await Promise.all(['rgb','depth'].map(key=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([key,img]);img.onerror=()=>reject(Error('头部图像解码失败'));img.src=data[key];})));
  setFallback(false);for(const [key,img]of decoded){const canvas=$('sp-'+key);canvas.width=key==='rgb'?data.width:(data.depth_width||data.width);canvas.height=key==='rgb'?data.height:(data.depth_height||data.height);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);cross(canvas,key==='rgb'?'color':data.depth_pixel_space||'color');canvas.closest('.camera').querySelector('.camera-placeholder').classList.add('hidden');}
- const isNew=frame?.frame_id!==data.frame_id;frame=data;lastImageAt=Date.now();const now=performance.now();if(isNew)frameTimes.push(now);while(frameTimes.length>1&&frameTimes[0]<now-2000)frameTimes.shift();const fps=frameTimes.length>1?((frameTimes.length-1)*1000/(now-frameTimes[0])).toFixed(1):'—';
+ const isNew=frame?.image_stamp!==data.image_stamp;frame=data;lastImageAt=Date.now();const now=performance.now();if(isNew)frameTimes.push(now);while(frameTimes.length>1&&frameTimes[0]<now-2000)frameTimes.shift();const fps=frameTimes.length>1?((frameTimes.length-1)*1000/(now-frameTimes[0])).toFixed(1):'—';
  const native=data.depth_pixel_space==='depth',age=Math.round((data.image_age_ms||0)+requestMs);
  for(const key of ['head','head_depth']){const badge=document.querySelector(`[data-camera="${key}"] .camera-status`);badge.textContent='LIVE · '+fps+' fps';badge.classList.add('live');}
  $('depth-kind').textContent=native?`原生深度 · ${data.depth_width}×${data.depth_height}`:data.display_only_fill?'RGB 对齐 · 显示补孔':'RGB 对齐 · 原始空洞';
  const range=data.depth_range_m||[0,3];$('depth-near').textContent=range[0].toFixed(1)+' m';$('depth-far').textContent=range[1].toFixed(1)+' m';
- $('depth-help').textContent=`原生有效 ${((data.raw_depth_valid_fraction??0)*100).toFixed(0)}% · 对齐测量有效 ${(data.aligned_depth_valid_fraction*100).toFixed(0)}% · 补孔仅用于显示`;
+ const alignment=data.aligned_depth_valid_fraction==null?'RGB 选点时按需配准':`对齐测量有效 ${(data.aligned_depth_valid_fraction*100).toFixed(0)}%`;
+ $('depth-help').textContent=`原生有效 ${((data.raw_depth_valid_fraction??0)*100).toFixed(0)}% · ${alignment} · 补孔仅用于显示`;
  $('sp-status').textContent=(data.picking_ready?`同步 ${data.rgb_depth_skew_ms.toFixed(1)} ms`:'画面实时 · 选点等待停稳/反馈')+` · 帧龄 ≤${age} ms`;
  $('sp-status').title=(data.picking_error||'')+` 服务处理 ${data.processing_ms??'—'} ms；请求往返 ${requestMs.toFixed(0)} ms；帧龄为服务端采集年龄加完整往返的保守估计。`;
 }

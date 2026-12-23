@@ -49,6 +49,9 @@ class BaseBackend:
         self.perception = None
         self.endpoint_error = self.perception_error = None
         self.last_endpoint_report = None
+        self.arm_reset = None
+        self.arm_reset_error = None
+        self.last_arm_reset_report = None
         self.emit = lambda *args,**kwargs: None
 
     def init_features(self):
@@ -56,6 +59,11 @@ class BaseBackend:
             from .endpoint import EndpointPlanner
             self.endpoint = EndpointPlanner(self)
         except Exception as exc: self.endpoint_error = str(exc)
+        try:
+            from .arm_reset import ArmReset
+            if self.endpoint is None: raise ValueError(self.endpoint_error)
+            self.arm_reset = ArmReset(self)
+        except Exception as exc: self.arm_reset_error = str(exc)
         try:
             from .perception import HeadPerception
             if self.endpoint is None: raise ValueError(self.endpoint_error)
@@ -503,8 +511,7 @@ def create_ros_backend(settings):
                 guard();deadline=time.monotonic()+SEGMENT_TIMEOUT_SECONDS
                 robot.goal_handle=robot.wait_future(client.send_goal_async(goal),3)
                 if not robot.goal_handle.accepted:raise RuntimeError('控制器拒绝末端关节 PTP')
-                robot.motion_keepalive=True;robot.last_motion_heartbeat=0.
-                result=robot.wait_future(robot.goal_handle.get_result_async(),max(0,deadline-time.monotonic()),guard)
+                result=robot.wait_motion_result(robot.goal_handle.get_result_async(),max(0,deadline-time.monotonic()),guard)
                 if result.status!=4 or not result.result.success or result.result.code!=0:raise RuntimeError('末端动作失败：'+str(result.result))
                 return wait_for_endpoint(lambda:robot.angles(key),target,guard,max(0,deadline-time.monotonic()))
             except BaseException:

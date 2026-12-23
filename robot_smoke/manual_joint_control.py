@@ -45,6 +45,10 @@ help             显示本帮助
 """
 
 
+class MotionTokenError(RuntimeError):
+    """The SDK has no active single-point token; distinct from transport faults."""
+
+
 class Robot:
     def __init__(self, readonly=False):
         import rclpy
@@ -71,6 +75,9 @@ class Robot:
         self.goal_handle = None
         self.motion_keepalive = False
         self.last_motion_heartbeat = 0.0
+        self.motion_heartbeat_confirmed = False
+        self.motion_token_missing = False
+        self.motion_token_deadline = 0.
         self.subs = []
         topics = [('/inex/system_status', RobotSystemStatus), ('/inex/joint_states', JointState),
                   ('/diagnostics', DiagnosticArray),
@@ -255,6 +262,9 @@ class Robot:
 
     def stop(self):
         self.motion_keepalive = False
+        self.motion_heartbeat_confirmed = False
+        self.motion_token_missing = False
+        self.motion_token_deadline = 0.
         if self.readonly:
             raise RuntimeError('只读模式不会发送停止请求。')
         if self.goal_handle is not None:
@@ -325,10 +335,57 @@ class Robot:
         if not self.motion_keepalive or self.readonly or self.owned is None:
             return
         now = time.monotonic()
-        if now - self.last_motion_heartbeat < .2:
+        missing = getattr(self, 'motion_token_missing', False)
+        deadline = getattr(self, 'motion_token_deadline', 0.)
+        if missing and now >= deadline:
+            raise MotionTokenError('单点运动未获得有效 token（心跳 code=1）；控制器可能已拒绝运动，请检查动作结果及厂家报警。')
+        if now - self.last_motion_heartbeat < (.05 if missing else .2):
             return
-        self.call('send_single_point_heartbeat', 'SendSinglePointHeartbeat', timeout=.5)
+        response = self.call('send_single_point_heartbeat', 'SendSinglePointHeartbeat', timeout=.5, accepted_codes=(0, 1))
+        # Goal acceptance precedes the detached driver's SDK call. A missing token
+        # is only provisional during this command's bounded startup window; after
+        # the first published heartbeat it is always a failure, even within 300 ms.
+        if response.code == 1:
+            if getattr(self, 'motion_heartbeat_confirmed', False) or time.monotonic() >= deadline:
+                raise MotionTokenError('单点运动心跳丢失有效 token（code=1）；停止本次动作，请检查控制器报警及驱动日志。')
+            self.motion_token_missing = True
+        else:
+            self.motion_heartbeat_confirmed = True
+            self.motion_token_missing = False
         self.last_motion_heartbeat = time.monotonic()
+
+    def wait_motion_result(self, future, seconds, guard):
+        """Preserve native motion rejections instead of masking them with code=1."""
+        self.motion_keepalive = True
+        self.last_motion_heartbeat = 0.
+        self.motion_heartbeat_confirmed = False
+        self.motion_token_missing = False
+        self.motion_token_deadline = time.monotonic() + .3
+
+        def check_result():
+            if future.done():
+                result = future.result()
+                if result.status != 4 or not result.result.success or result.result.code != 0:
+                    self.motion_keepalive = False
+                    code, message = result.result.code, result.result.message
+                    hint = ('；控制器未允许此次运动，碰撞报警锁存也会导致此拒绝。'
+                            '请核对厂家报警，现场确认接触已解除后手动报警复位'
+                            if code == 1 or message == 'move_to: motion command rejected' else '')
+                    raise RuntimeError(f'/inex/move_to 动作失败：status={result.status}, code={code}, message={message}{hint}')
+        def action_guard():
+            check_result()
+            try:
+                guard()
+            except MotionTokenError:
+                # The SDK rejection can arrive while a heartbeat RPC is in flight.
+                check_result()
+                raise
+
+        try:
+            return self.wait_future(future, seconds, action_guard)
+        except BaseException:
+            self.motion_keepalive = False
+            raise
 
     def move(self, key, axis, expression, speed, max_step, motion_timeout=30):
         self.guard(key)
@@ -359,9 +416,7 @@ class Robot:
             self.goal_handle = self.wait_future(client.send_goal_async(goal), 3)
             if not self.goal_handle.accepted:
                 raise RuntimeError('运动请求被拒绝。')
-            self.motion_keepalive = True
-            self.last_motion_heartbeat = 0.0
-            result = self.wait_future(self.goal_handle.get_result_async(), max(0.,motion_deadline-time.monotonic()), guard)
+            result = self.wait_motion_result(self.goal_handle.get_result_async(), max(0.,motion_deadline-time.monotonic()), guard)
             if result.status != 4 or not result.result.success or result.result.code != 0:
                 raise RuntimeError('动作失败：' + str(result.result))
             endpoint = wait_for_endpoint(lambda:self.angles(key),target,guard,

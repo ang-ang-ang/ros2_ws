@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright
 
 async def run(args):
     args.out.mkdir(parents=True,exist_ok=True)
-    report={'hardware_commands_sent':False,'backend':args.backend,'checks':[],'samples':[]}
+    report={'hardware_commands_sent':False,'backend':args.backend,'checks':[],'samples':[],'frame_errors':[]}
     async with async_playwright() as pw:
         browser=await pw.chromium.launch(headless=True,args=['--no-proxy-server'])
         context=await browser.new_context(viewport={'width':1600,'height':1000})
@@ -29,22 +29,30 @@ async def run(args):
             await route.fulfill(status=503,json={'detail':'synthetic slow endpoint status'})
         if args.backend=='mock':await page.route('**/api/endpoint/state?*',slow_endpoint)
         async def sample(response):
-            if '/api/perception/head/frame?' not in response.url or response.status!=200:return
+            if '/api/perception/head/frame?' not in response.url:return
+            if response.status!=200:
+                report['frame_errors'].append({'status':response.status,'body':await response.json()})
+                return
             d=await response.json()
-            report['samples'].append({'at':time.monotonic(),'frame_id':d['frame_id'],'view':d.get('depth_view'),
-                                      'processing_ms':d.get('processing_ms'),'image_age_ms':d.get('image_age_ms')})
+            report['samples'].append({'at':time.monotonic(),'frame_id':d['frame_id'],'image_stamp':d['image_stamp'],'view':d.get('depth_view'),
+                                      'processing_ms':d.get('processing_ms'),'image_age_ms':d.get('image_age_ms'),
+                                      'source_received_age_ms':d.get('source_received_age_ms'),
+                                      'request_ms':response.request.timing.get('responseEnd'),
+                                      'rgb_depth_skew_ms':d.get('rgb_depth_skew_ms'),'picking_ready':d.get('picking_ready'),
+                                      'raw_depth_valid_fraction':d.get('raw_depth_valid_fraction')})
         page.on('response',sample)
         await page.goto(args.url);await page.fill('#token',args.token_file.read_text().strip());await page.click('#connect-button')
         await page.wait_for_function('connected && state?.healthy')
         await page.wait_for_function('document.querySelector("#depth-kind").textContent.includes("原生深度 ·")')
-        await page.wait_for_timeout(3000)
+        await page.wait_for_timeout(args.sample_seconds*1000)
         rows=[r for r in report['samples'] if r['view']=='native']
-        unique={r['frame_id']:r for r in rows};ordered=list(unique.values())
+        unique={r['image_stamp']:r for r in rows};ordered=list(unique.values())
         assert len(ordered)>=8,report['samples']
         fps=(len(ordered)-1)/(ordered[-1]['at']-ordered[0]['at'])
-        assert fps>=6,fps
         report['fresh_native_fps']=fps;report['median_processing_ms']=statistics.median(r['processing_ms'] for r in ordered)
-        report['checks'].append('native default and >=6 fresh frames/s; slow endpoint read does not block RGB-D')
+        (args.out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+        assert fps>=6,fps
+        report['checks'].append('native default and >=6 fresh frames/s'+('; synthetic slow endpoint read does not block RGB-D' if args.backend=='mock' else ' on the real robot'))
         async def pick(canvas,space):
             box=await page.locator(canvas).bounding_box()
             async with page.expect_response('**/api/perception/head/point') as event:
@@ -54,6 +62,7 @@ async def run(args):
             if response.ok:assert body['pixel_space']==space and all(isinstance(x,(int,float)) for x in body['base_xyz_mm'])
             return {'status':response.status,'pixel_space':body.get('pixel_space'),'quality':body.get('quality')}
         report['native_pick']=await pick('#sp-depth','depth')
+        report['native_rgb_pick']=await pick('#sp-rgb','color')
         await page.screenshot(path=str(args.out/'native.png'))
         for mode,expected in [('aligned','显示补孔'),('aligned_raw','原始空洞')]:
             await page.select_option('#depth-view',mode)
@@ -80,5 +89,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--url',default='http://127.0.0.1:8024')
     p.add_argument('--backend',choices=['mock','ros'],default='mock')
     p.add_argument('--token-file',type=Path,default=Path('robot_demo/.api-token'))
+    p.add_argument('--sample-seconds',type=float,default=3.,help='Native video observation window; use 30 for online stability checks')
     p.add_argument('--out',type=Path,default=Path('robot_demo/artifacts/head_view_20261222/browser_head'))
     asyncio.run(run(p.parse_args()))

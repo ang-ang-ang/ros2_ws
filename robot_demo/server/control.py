@@ -79,6 +79,10 @@ class Controller:
         result['endpoint_motion'] = ({key: report.get(key) for key in
             ('segment_count', 'completed_segments', 'current_segment', 'phase', 'error')}
             if report is not None else None)
+        report = self.backend.last_arm_reset_report
+        result['arm_reset_motion'] = ({key: report.get(key) for key in
+            ('plan_id', 'segment_count', 'completed_segments', 'current_segment', 'current_part', 'phase', 'error')}
+            if report is not None else None)
         return result
 
     def acquire(self, owner, automatic_power=False):
@@ -136,6 +140,11 @@ class Controller:
             try: plan = self.backend.endpoint.validate(arguments['plan_id'])
             except (ValueError, RuntimeError) as exc: raise ControlError(422,str(exc)) from exc
             if not automatic and self.backend.owned != plan['part']: raise ControlError(409,'请先给预览对应的手臂上电')
+        if kind == 'arm-reset':
+            if not automatic: raise ControlError(409, '手臂准备位需要按需上电模式，请释放后通过网页重新接管')
+            if self.backend.arm_reset is None: raise ControlError(503, self.backend.arm_reset_error or '手臂准备位未就绪')
+            try: self.backend.arm_reset.validate(arguments['plan_id'])
+            except (ValueError, RuntimeError) as exc: raise ControlError(422, str(exc)) from exc
         job = {'id': str(uuid4()), 'kind': kind, 'arguments': arguments, 'status': 'queued',
                'created_at': time.time(), 'finished_at': None, 'result': None, 'error': None,
                'automatic_power': automatic}
@@ -168,6 +177,8 @@ class Controller:
                 job['result'] = await asyncio.to_thread(self.backend.lift, args['height'], args['speed'])
             elif kind == 'endpoint':
                 job['result'] = await asyncio.to_thread(self.backend.move_endpoint,args['plan_id'],args['speed'])
+            elif kind == 'arm-reset':
+                job['result'] = await asyncio.to_thread(self.backend.arm_reset.execute, args['plan_id'], args['speed'], self._prepare_partition)
             # A STOP arriving at completion must not be reported as an ordinary success.
             if self.backend.abort.is_set(): raise RuntimeError('命令已中止')
             job['status'] = 'succeeded'
@@ -179,6 +190,8 @@ class Controller:
                 job['result'] = copy.deepcopy(self.backend.last_lift_report)
             if job['kind'] == 'endpoint':
                 job['result'] = copy.deepcopy(self.backend.last_endpoint_report)
+            if job['kind'] == 'arm-reset':
+                job['result'] = copy.deepcopy(self.backend.last_arm_reset_report)
             self.last_error = str(exc)
             self.events.add('ERROR','control','控制命令失败，停止并下电',job_id=job['id'],kind=job['kind'],error=str(exc))
             self.backend.abort.set()

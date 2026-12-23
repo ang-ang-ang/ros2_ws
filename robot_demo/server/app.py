@@ -83,6 +83,10 @@ class EndpointMove(Body):
     speed_scale: Number = Field(default=.01,ge=.001,le=.02)
 
 
+class ArmResetPreview(Body):
+    selection: Literal['l', 'r', 'both'] = 'both'
+
+
 def create_app(settings=None, backend_factory=None):
     settings = settings or Settings.from_env()
 
@@ -168,6 +172,8 @@ def create_app(settings=None, backend_factory=None):
                 'perception_error':app.state.controller.backend.perception_error,
                 'endpoint_available':app.state.controller.backend.endpoint is not None,
                 'endpoint_error':app.state.controller.backend.endpoint_error,
+                'arm_reset_available':app.state.controller.backend.arm_reset is not None,
+                'arm_reset_error':app.state.controller.backend.arm_reset_error,
                 'endpoint_max_distance_mm':MAX_ENDPOINT_DISTANCE_MM,'endpoint_max_path_excursion_mm':MAX_PATH_EXCURSION_MM,
                 'endpoint_max_request_distance_mm':MAX_ENDPOINT_REQUEST_MM,'endpoint_max_segments':MAX_ENDPOINT_SEGMENTS,
                 'endpoint_max_rotation_deg':10,
@@ -222,6 +228,32 @@ def create_app(settings=None, backend_factory=None):
         backend=app.state.controller.backend;instance=getattr(backend,name)
         if instance is None:raise HTTPException(503,getattr(backend,name+'_error') or name+' 未就绪')
         return instance
+
+    @app.get('/api/arm-reset/preset', dependencies=api)
+    async def arm_reset_preset(): return feature('arm_reset').definition()
+
+    @app.post('/api/arm-reset/preview', dependencies=api)
+    async def arm_reset_preview(body: ArmResetPreview):
+        controller = app.state.controller
+        if controller.busy or controller.stopping or preview_lock.locked(): raise HTTPException(409, '已有动作或规划进行中')
+        async with preview_lock:
+            controller.events.add('INFO', 'arm_reset', '开始规划手臂准备位', selection=body.selection)
+            try:
+                plan = await asyncio.to_thread(feature('arm_reset').preview, body.selection)
+                controller.events.add('INFO', 'arm_reset', '手臂准备位路径检查通过', plan_id=plan['id'], selection=body.selection, segments=plan['segment_count'])
+                return plan
+            except (ValueError, RuntimeError) as exc:
+                controller.events.add('ERROR', 'arm_reset', '手臂准备位规划失败', error=str(exc))
+                raise HTTPException(422, str(exc)) from exc
+
+    @app.post('/api/control/arm-reset', dependencies=api, status_code=202)
+    async def arm_reset_move(body: EndpointMove, x_control_lease: str | None = Header(default=None)):
+        if not body.confirmed: raise HTTPException(422, '请先审阅准备位路径并确认双臂工作空间')
+        feature('arm_reset')
+        return app.state.controller.submit(x_control_lease, 'arm-reset', plan_id=body.plan_id, speed=body.speed_scale)
+
+    @app.get('/api/arm-reset/last-report', dependencies=api)
+    async def arm_reset_report(): return {'report': app.state.controller.backend.last_arm_reset_report}
 
     @app.get('/api/perception/head/frame',dependencies=api)
     async def head_frame(depth_view:Literal['native','aligned','aligned_raw']='aligned_raw',

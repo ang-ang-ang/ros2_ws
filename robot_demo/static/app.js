@@ -22,7 +22,7 @@ function setConnection(value){connected=value;$('connection').replaceChildren();
 function setControlMode(mode){controlMode=mode;document.body.dataset.controlMode=mode;for(const b of document.querySelectorAll('[data-control-mode]')){if(b.tagName!=='BUTTON')continue;const selected=b.dataset.controlMode===mode;b.classList.toggle('selected',selected);b.setAttribute('aria-selected',String(selected));}$('endpoint-panel').classList.toggle('hidden',mode!=='endpoint');$('joint-workspace-note').classList.toggle('hidden',mode!=='joint');$('joint-mode-badge').textContent=mode==='joint'?'点动模式':'仅观察 · 末端模式';window.invalidateEndpoint?.('控制模式已切换，请重新规划');updateControls();log(mode==='joint'?'切换至关节控制':'切换至末端控制');}
 for(const button of document.querySelectorAll('button[data-control-mode]'))button.onclick=()=>setControlMode(button.dataset.controlMode);
 function updateControls(){
- const fresh=currentFresh(),c=state?.control||{},locked=pending||c.busy||c.stopping;
+ const fresh=currentFresh(),c=state?.control||{},locked=pending||previewPending||c.busy||c.stopping;
  $('stop').disabled=!connected;$('acquire').disabled=lease?!connected||c.stopping:!fresh||c.leased||locked||config?.read_only;
  $('acquire').textContent=lease?'已接管 · 释放控制':'接管控制';
  $('lease-state').textContent=c.stopping?'停止清理中':lease?'本页已接管':c.leased?'其他客户端控制中':'观察模式';
@@ -33,6 +33,7 @@ function updateControls(){
  for(const card of document.querySelectorAll('.part')){const key=card.dataset.part,p=state?.parts?.[key],invalid=!!p?.out_of_limits?.length,owned=c.owned_part===key;card.classList.toggle('stale',!fresh);const badge=card.querySelector('.part-badge');badge.textContent=invalid?'反馈超限':owned?'已上电':'待命';badge.className='part-badge'+(invalid?' invalid':owned?' on':'');for(const b of card.querySelectorAll('.joint-buttons button'))b.disabled=!fresh||!lease||locked||invalid||controlMode!=='joint';}
  $('control-hint').textContent=!connected?'状态连接中断，控制已禁用':!fresh?'反馈未就绪，等待新鲜状态':config?.read_only?'服务器为只读模式':locked?'命令执行中，完成后可继续':controlMode!=='joint'?'末端模式中仍显示关节反馈；切回关节模式可点动':lease?'点击任意可用关节，自动切换并上电对应分区':'接管一次，再点击关节 − / ＋';
  window.updateSpatialControls?.();
+ window.updateArmResetControls?.();
 }
 function buildParts(parts){
  const signature=Object.entries(parts).map(([k,p])=>k+':'+p.names.join(',')).join('|');if(signature===partsSignature)return;partsSignature=signature;$('parts').replaceChildren();
@@ -48,7 +49,7 @@ function render(next){
  for(const side of ['l','r']){const opening=state.grippers?.[side]?.opening;$('gripper-'+side).textContent=opening==null?'—':opening.toFixed(0);}
  const w=state.waist;if(w?.active&&state.control.busy)$('lift-status').textContent=`正在抬升 ${(w.current_lift_cm||0).toFixed(2)} / ${w.requested_cm} cm · ${w.completed_segments} / ${w.total_segments} 段`;
  for(const key of ['wrist_a','wrist_b']){const card=document.querySelector(`[data-camera="${key}"]`),data=state.cameras?.[key],status=card.querySelector('.camera-status');status.textContent=data?.available?'LIVE · '+data.age_ms+' ms':'等待图像';status.classList.toggle('live',!!data?.available);if(!data?.available){card.querySelector('.camera-placeholder').classList.remove('hidden');card.querySelector('img').style.opacity='.3';}else if(card.querySelector('img').classList.contains('loaded')){card.querySelector('.camera-placeholder').classList.add('hidden');card.querySelector('img').style.opacity='1';}}
- window.renderEndpointProgress?.(state.endpoint_motion);updateControls();
+ window.renderEndpointProgress?.(state.endpoint_motion);window.renderArmResetProgress?.(state.arm_reset_motion);updateControls();
 }
 function attachCamera(key,img){
  if(cameraStreams.has(key)){clearTimeout(cameraStreams.get(key).timer);cameraStreams.get(key).stopped=true;}

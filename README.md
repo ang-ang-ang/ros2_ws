@@ -27,12 +27,12 @@
 | 目录或文件 | 主要功能与修改入口 |
 | --- | --- |
 | `robot_demo/` | 主要应用：FastAPI 控制服务、HTML 控制台、Python client、标定工作台及部署脚本 |
-| `robot_demo/server/` | 8000 后端。`app.py` 定义 API；`backends.py` 接 ROS/mock；`control.py` 管租约、心跳和动作；`waist.py` 做抬升；`endpoint.py` 做末端 IK；`perception.py` 做 RGB-D 选点；`gripper.py` 计算夹爪参考点 |
+| `robot_demo/server/` | 8000 后端。`app.py` 定义 API；`backends.py` 接 ROS/mock；`control.py` 管租约、心跳和动作；`waist.py` 做抬升；`endpoint.py` 做末端 IK；`arm_reset.py` 做手臂准备位分段复位；`perception.py` 做 RGB-D 选点；`gripper.py` 计算夹爪参考点 |
 | `robot_demo/static/` | 8000 网页。`index.html` 为页面；`app.js` 为状态/关节控制；`spatial.js` 为感知、末端与夹爪对比；CSS 为样式 |
 | `robot_demo/client/receiver.py` | Python HTTP/WebSocket 客户端；命令行默认只接收状态和保存三路 JPEG |
 | `robot_demo/calibration/` | 独立 8001 服务。`sources.py` 取图像/反馈；`engine.py` 管会话和求解；`core.py` 做数值计算；`automation.py` 自动运动采集；`server.py` 定义 API；`web/` 为页面 |
 | `robot_demo/calibration/profiles/` | 反馈轴到 URDF 的标定运动学映射。`f1_head.yaml` 对头部 J3 反号，受 URDF SHA256 约束 |
-| `robot_demo/config/` | 当前感知使用的 `head_extrinsics.yaml`、夹爪模型参考点 `gripper_references.json` 及参考点生成脚本 |
+| `robot_demo/config/` | 当前感知使用的 `head_extrinsics.yaml`、夹爪模型参考点 `gripper_references.json`、手臂准备位 `arm_ready_pose.json` 及参考点生成脚本 |
 | `robot_demo/models/` | 应用自带的 F1/腰部 URDF 和关节分组配置；与真机运行模型核对后使用 |
 | `robot_demo/driver_patch/` | ROS 驱动单点运动心跳桥接补丁；新装驱动时需核查，现有机器人已部署 |
 | `robot_demo/systemd/` | **电脑端** SSH 隧道用户服务模板，不包含机器人 API 的开机自启配置 |
@@ -179,7 +179,7 @@ bash /home/user/robot_smoke/start_discovered_cameras.sh
 
 若此独立部署路径缺失，需从本仓库一起复制 `robot_smoke/start_discovered_cameras.sh` 和 `wrist_camera_processes.py`。它加载机器人相机工作区，按真实序列号启动彩色/深度流；脚本用进程及序列号检查已有驱动，识别其他命名空间下的同一设备，避免重复打开；已有同名驱动会复用，其他命名空间或重复驱动会明确拒绝继续启动。已有进程并不保证有新帧，仍需检查话题数据。
 
-头部由厂家启动脚本运行。仅当头部驱动未运行且设备未被占用时，可在单独机器人终端手动启动：
+头部由厂家启动脚本运行。2026-12-23 已将真机 `/home/user/workspace/start_all.sh` 中的头部入口固定为 `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp`，与控制服务一致；其余 ROS 入口不变。仅当头部驱动未运行且设备未被占用时，可在单独机器人终端手动启动：
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -257,7 +257,7 @@ journalctl --user -u inex-f1-tunnel.service -n 30 --no-pager
 
 ## 4. 控制台操作（8000）
 
-2026-12-22 头部 RGB-D 延迟和深度碎片显示的修复已保存在本地仓库，按用户要求**暂未重启/更新真机 8000**。新版提供原生深度、对齐补孔、原始空洞三模式，以及自动色阶和新帧 FPS；验证与后续启用步骤见 [头部显示修复记录](robot_demo/VALIDATION.md)。
+2026-12-23 已将头部 RGB-D 延迟和深度碎片显示修复部署到有线真机 8000。默认使用原生深度，配准在 RGB 选点时按需计算；可切换对齐补孔、原始空洞及自动/固定色阶。真机浏览器连续观察 30 秒，约 **8.02 新帧/s、处理耗时中位数 47 ms**，三模式选点均通过。已统一头部驱动与控制服务的 DDS 配置并固定到开机脚本；验证数据见 [头部显示修复记录](robot_demo/VALIDATION.md)。更新后用 `Ctrl+Shift+R` 刷新控制页。
 
 ### 4.1 布局、状态与统一接管
 
@@ -271,6 +271,8 @@ journalctl --user -u inex-f1-tunnel.service -n 30 --no-pager
 同一时刻仍只允许一个分区，外部上电、超限、反馈/模式/看门狗异常及下电未确认会阻止动作。网页每秒续约，默认租约 5 秒；切后台/离开主动释放。故障后可能需要排障并重新接管。旧 API 客户端默认仍需要显式分区上电，见 `automatic_power` 字段说明。
 
 ### 4.2 夹爪与腰腿整体抬升
+
+**手臂准备位复位**位于左栏夹爪下方：选择单臂或双臂，先预览当前起点到准备位的分段路径，再确认现场空间并一键执行。目标为大臂相对躯干下垂、小臂向前（左 `[90,90,-90,90,0,0,0]°`，右 `[-90,90,90,90,0,0,0]°`）；双臂依次运动，每段检查实际到位，结束下电。保持腰部、头部及夹爪开口；腰部倾斜会影响对地水平程度。定义、限位和首次使用说明见 [手臂准备位说明](robot_demo/ARM_READY.md)。
 
 夹爪位于左栏最上方，分别选择左右与开口 0～100%，0 闭合、100 张开，再点击设置。无需手臂上电，首次设置可能初始化；异步下发成功不等于硬件到位。
 
@@ -522,6 +524,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv-robot-demo/bin/python -m pytest \
 | 头部有图，两腕没图或频繁卡顿 | 核对序列号、命名空间及是否同一设备有两套驱动。2026-12-22 曾出现厂家 right_wrist/left_wrist 与辅助 d405_序列号同时打开设备，导致反复 USB 重连、无帧和巨量日志。每序列号只保留一套；用 tail 读日志末尾，勿全文加载大日志，恢复后实测帧率/断流再判断硬件 |
 | 401 / 登录无效 | 用 `.api-token-robot`，不是 SSH 密码或 mock token；重新运行连接脚本取得当前密钥 |
 | 看门狗已退出、无法接管 | 全部下电、无任务/自动采集后，退出旧 8000 再重启 run_robot.sh；刷新网页不能恢复已退出的看门狗，旧租约不会续用 |
+| 点动报心跳 code=1，刚上电就停止 | 1 表示 SDK 没有活跃运动 token，不等于关节超限。2026-12-23 实例为控制器碰撞报警锁存 `0x6`，运动先被拒绝，心跳又覆盖了原始错误。新版优先显示 MoveTo 失败；在厂家界面核对报警、现场确认接触已解除后手动报警复位，再重新接管。反馈正常/无 fault_part_mask 不保证碰撞锁存已清除；不通过禁用碰撞检测或放宽限位恢复 |
 | 开始动作后不动、到位超时 | 保留 job、反馈和动作报告，查运动心跳桥接、模式/故障。历史有 SDK 单点心跳超时，不能靠延长等待或放宽误差解决 |
 | 当前反馈超限 / 预览限位余量不足 | 核对姿态、机型和轴；减小幅度或换起点。最低停靠位仅用已验证专用流程，不修改限位/零点 |
 | 自动采样按钮不可用 | 检查空会话、完整棋盘、有效预览、现场确认、8000 在线和无其他租约；配置/起点变化需重预览 |

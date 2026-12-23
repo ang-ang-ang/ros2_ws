@@ -41,7 +41,8 @@ def pick_xyz(aligned,info,u,v):
 class HeadPerception:
     def __init__(self,backend):
         self.backend=backend;self.model=backend.endpoint.model;self.lock=threading.RLock();self.cache=OrderedDict()
-        self.capture_lock=threading.Lock();self.last=None;self.last_at=0.;self.sequence=0;self.last_options=None
+        self.capture_lock=threading.Lock();self.native_capture_lock=threading.Lock()
+        self.last_by_options=OrderedDict();self.sequence=0
         self.candidate=yaml.safe_load(Path(backend.settings.head_extrinsics).read_text())
         c=self.candidate;k=c.get('kinematics') or {}
         if (c.get('status')!='candidate_pass' or c.get('stale') or c.get('backend')!='ros'
@@ -107,12 +108,15 @@ class HeadPerception:
         return color,depth,T,joint,sync,joint_error
 
     def capture(self,depth_view='aligned_raw',depth_range='3',include_references=True):
-        with self.capture_lock:
-            options=(depth_view,depth_range,include_references)
+        options=(depth_view,depth_range,include_references)
+        # A slow aligned-view reader must not queue native video behind projection.
+        gate=self.native_capture_lock if depth_view=='native' and not include_references else self.capture_lock
+        with gate:
+            with self.lock:cached=self.last_by_options.get(options)
             # Leave scheduling/transport margin below the UI polling period;
             # an exact 125 ms boundary otherwise repeats every other frame.
-            if self.last and options==self.last_options and time.monotonic()-self.last_at<.8/min(self.backend.settings.camera_hz,10):
-                result=copy.deepcopy(self.last)
+            if cached and time.monotonic()-cached[0]<.8/min(self.backend.settings.camera_hz,10):
+                result=copy.deepcopy(cached[1])
                 result['image_age_ms']=round(max(0,(time.time()-result['image_stamp'])*1000),1)
                 return result
             started=time.monotonic()
@@ -124,7 +128,11 @@ class HeadPerception:
             native=depth.image.astype(np.float32)*scale
             native[~np.isfinite(native)|(native<=.05)|(native>=8)]=0
             raw_at=time.monotonic()
-            aligned=align_depth(native,depth.info,color.info,internal)
+            # Native video needs no RGB-grid projection. Preserve the raw snapshot
+            # and project that same snapshot only if a color-space pick requests it.
+            # Legacy captures and gripper projections still get the aligned grid.
+            aligned=(align_depth(native,depth.info,color.info,internal)
+                     if depth_view!='native' or include_references else None)
             aligned_at=time.monotonic()
             B_T_C=None
             if joint is not None:
@@ -143,7 +151,8 @@ class HeadPerception:
                 'synchronization':sync,'base_frame':'base_link','optical_frame':color.frame_id,
                 'calibration_session':self.candidate['session_id'],'kinematics':self.model.metadata(),
                 'picking_ready':B_T_C is not None,'picking_error':joint_error,'backend':self.backend.settings.backend,
-                'aligned_depth_valid_fraction':float(np.count_nonzero(aligned)/aligned.size),
+                'aligned_depth_valid_fraction':(float(np.count_nonzero(aligned)/aligned.size) if aligned is not None else None),
+                'alignment_deferred':aligned is None,
                 'raw_depth_valid_fraction':float(np.count_nonzero(np.isfinite(native)&(native>0))/native.size),
                 'display_depth_valid_fraction':float(np.count_nonzero(display>0)/display.size),
                 'depth_range_m':display_range,'depth_view':depth_view,
@@ -160,11 +169,15 @@ class HeadPerception:
                         timings_ms={'raw':round((raw_at-started)*1000,1),'alignment':round((aligned_at-raw_at)*1000,1),
                                     'render_encode_fk':round((at-aligned_at)*1000,1)})
             with self.lock:
-                self.cache[ident]={'aligned':aligned,'native':native,'depth_info':depth.info,'color_T_depth':internal,
+                self.cache[ident]={'aligned':aligned,'alignment_lock':threading.Lock(),
+                                   'native':native,'depth_info':depth.info,'color_T_depth':internal,
                                    'depth_optical_frame':depth.frame_id,'info':color.info,'B_T_C':B_T_C,'at':at,'meta':meta}
                 while len(self.cache)>16:self.cache.popitem(last=False)
-                self.last={**meta,'rgb':rgb_jpeg,'depth':depth_jpeg};self.last_at=started;self.last_options=options
-            return copy.deepcopy(self.last)
+                result={**meta,'rgb':rgb_jpeg,'depth':depth_jpeg}
+                self.last_by_options[options]=(started,result)
+                self.last_by_options.move_to_end(options)
+                while len(self.last_by_options)>24:self.last_by_options.popitem(last=False)
+            return copy.deepcopy(result)
 
     def point(self,ident,u,v,space='color'):
         with self.lock:frame=self.cache.get(ident)
@@ -173,7 +186,14 @@ class HeadPerception:
         if space=='depth':
             native_xyz,quality=pick_xyz(frame['native'],frame['depth_info'],u,v)
             xyz=(frame['color_T_depth']@np.r_[native_xyz,1])[:3]
-        else:xyz,quality=pick_xyz(frame['aligned'],frame['info'],u,v)
+        else:
+            # A per-snapshot lock avoids duplicate work without holding the image
+            # subscription/capture lock. New video frames can keep arriving.
+            with frame['alignment_lock']:
+                if frame['aligned'] is None:
+                    frame['aligned']=align_depth(frame['native'],frame['depth_info'],frame['info'],frame['color_T_depth'])
+                aligned=frame['aligned']
+            xyz,quality=pick_xyz(aligned,frame['info'],u,v)
         base=frame['B_T_C']@np.r_[xyz,1]
         return {**frame['meta'],'pixel':[u,v],'camera_xyz_m':xyz.tolist(),'base_xyz_m':base[:3].tolist(),
             'pixel_space':space,'pixel_optical_frame':frame['depth_optical_frame'] if space=='depth' else frame['meta']['optical_frame'],

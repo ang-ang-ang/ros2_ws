@@ -89,6 +89,11 @@ def test_native_depth_pick_uses_internal_optical_transform_and_saved_raw_values(
     point=result.json();assert point['pixel_space']=='depth'
     assert point['camera_xyz_m']==pytest.approx(color)
     assert point['base_xyz_m']==pytest.approx((cache['B_T_C']@np.r_[color,1])[:3])
+    assert cache['aligned'] is None and frame['alignment_deferred']
+    assert frame['aligned_depth_valid_fraction'] is None
+    result=client.post('/api/perception/head/point',json={'frame_id':frame['frame_id'],'u':u,'v':v,'space':'color'})
+    assert result.status_code==200,result.text
+    assert cache['aligned'] is not None
     for view in ('aligned','aligned_raw'):
         image=client.get('/api/perception/head/frame?depth_view='+view).json()
         assert image['depth_pixel_space']=='color'
@@ -98,6 +103,59 @@ def test_native_depth_pick_uses_internal_optical_transform_and_saved_raw_values(
         assert np.array_equal(saved['native'],cache['native'])
         assert np.array_equal(saved['aligned'],cache['aligned'])
     assert backend.parts==before and backend.owned is None
+
+
+def test_native_video_does_not_project_and_concurrent_rgb_picks_share_the_saved_snapshot(client,monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import robot_demo.server.perception as module
+    p=client.app.state.controller.backend.perception;original=module.align_depth;calls=[]
+    def measured(*args):
+        calls.append(True)
+        time.sleep(.03) # concurrent point requests must share this work
+        return original(*args)
+    monkeypatch.setattr(module,'align_depth',measured)
+    image=p.capture('native','auto',False);saved=p.cache[image['frame_id']]
+    assert not calls
+    expected=reference_alignment(saved['native'],saved['depth_info'],saved['info'],saved['color_T_depth'])
+    # New captures and joint feedback cannot change the retained image or pose.
+    before=saved['B_T_C'].copy()
+    client.app.state.controller.backend.parts['h']['degrees'][0]+=1
+    next_image=p.capture('native','3',False)
+    assert next_image['frame_id']!=image['frame_id'] and not calls
+    u,v=image['width']//2,image['height']//2
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        points=list(pool.map(lambda _:p.point(image['frame_id'],u,v,'color'),range(4)))
+    assert len(calls)==1 and np.array_equal(saved['aligned'],expected)
+    xyz,_=pick_xyz(expected,saved['info'],u,v)
+    for result in points:
+        assert result['camera_xyz_m']==pytest.approx(xyz)
+        assert result['base_xyz_m']==pytest.approx((before@np.r_[xyz,1])[:3])
+    assert client.app.state.controller.backend.owned is None
+
+
+def test_slow_aligned_reader_does_not_queue_native_video_or_replace_its_cache(client,monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    import robot_demo.server.perception as module
+    p=client.app.state.controller.backend.perception;original=module.align_depth
+    entered,release=threading.Event(),threading.Event()
+    # Fix only the capture-cache clock to make reuse independent of machine load.
+    monkeypatch.setattr(module,'time',SimpleNamespace(monotonic=lambda:100.,time=time.time))
+    def delayed(*args):
+        entered.set();assert release.wait(timeout=3)
+        return original(*args)
+    monkeypatch.setattr(module,'align_depth',delayed)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        aligned=pool.submit(p.capture,'aligned_raw','3',False)
+        try:
+            assert entered.wait(timeout=2)
+            native=pool.submit(p.capture,'native','auto',False).result(timeout=2)
+            assert not aligned.done() and native['alignment_deferred']
+        finally:release.set()
+        image=aligned.result(timeout=2)
+    assert image['depth_pixel_space']=='color'
+    assert p.capture('native','auto',False)['frame_id']==native['frame_id']
+    assert p.capture('aligned_raw','3',False)['frame_id']==image['frame_id']
 
 
 def test_capture_rate_cache_is_measured_from_generation_start(client,monkeypatch):

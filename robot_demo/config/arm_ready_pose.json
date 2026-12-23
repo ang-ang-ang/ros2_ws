@@ -1,0 +1,11 @@
+{
+  "id": "f1_arms_down_forearms_forward_v1",
+  "label": "手臂准备位",
+  "urdf_sha256": "dce05790637376a243d65b32725e8fd2583f9cd0888b4f15ffa1d18f1025f322",
+  "reference_frame": "body_link_5",
+  "description": "大臂轴线朝躯干 -Z，小臂轴线朝躯干 +X；腕部 J5～J7 为 0°。根据 URDF 构造的准备位，照片仅作为姿态参考。",
+  "targets_deg": {
+    "l": [90, 90, -90, 90, 0, 0, 0],
+    "r": [-90, 90, 90, 90, 0, 0, 0]
+  }
+}

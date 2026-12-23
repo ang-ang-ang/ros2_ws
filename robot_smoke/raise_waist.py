@@ -193,9 +193,7 @@ class LiftRobot(Robot):
                 self.goal_handle=self.wait_future(client.send_goal_async(goal),3)
                 if not self.goal_handle.accepted:
                     raise RuntimeError('Controller rejected lift goal')
-                self.motion_keepalive=True
-                self.last_motion_heartbeat=0.
-                result=self.wait_future(self.goal_handle.get_result_async(),max(0.,segment_deadline-time.monotonic()),guard)
+                result=self.wait_motion_result(self.goal_handle.get_result_async(),max(0.,segment_deadline-time.monotonic()),guard)
                 report['action_status']=result.status
                 report['action_result']={'success':result.result.success,'code':result.result.code,'message':result.result.message}
                 entry={'segment':index,'end_height_m':segment['end_height_m'],

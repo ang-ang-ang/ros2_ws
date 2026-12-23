@@ -4,7 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>iNex · 机器人控制台</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/spatial.css">
+<link rel="stylesheet" href="/static/arm-reset.css">
 <script defer src="/static/console-log.js"></script><script defer src="/static/app.js"></script><script defer src="/static/spatial.js"></script>
+<script defer src="/static/arm-reset.js"></script>
 </head>
 <body data-control-mode="joint">
 <header class="topbar">
@@ -28,6 +30,16 @@
    <div class="gripper-fields"><label>夹爪<select id="gripper-side"><option value="gl">左夹爪</option><option value="gr">右夹爪</option></select></label><label>开口 %<input id="gripper-opening" type="number" min="0" max="100" value="50"></label><button id="gripper-set" class="primary" disabled>设置</button></div>
    <div class="presets"><button data-opening="0">闭合</button><button data-opening="50" class="selected">50%</button><button data-opening="100">张开</button></div>
    <p id="gripper-status" class="hint" role="status">首次设置可能自动初始化；开口下发不等于实际到位。</p>
+  </section>
+  <section class="panel sidebar-section arm-reset-panel" aria-label="手臂姿态复位">
+   <div class="section-heading"><h2>手臂姿态复位</h2><span class="muted">准备位</span></div>
+   <p class="hint">大臂下垂 · 小臂向前；以躯干为参考。</p>
+   <div class="arm-reset-fields"><label>复位范围<select id="ar-selection"><option value="both">双臂依次 · 左 → 右</option><option value="l">仅左臂</option><option value="r">仅右臂</option></select></label><label>速度 %<input id="ar-speed" type="number" min="0.1" max="2" step="0.1" value="1"></label></div>
+   <details id="ar-details"><summary>目标关节与路径示意</summary><p id="ar-angles" class="hint">正在读取 URDF 准备位…</p><canvas id="ar-path" width="560" height="320" aria-label="准备位正面、侧面骨架与法兰路径"></canvas><p id="ar-plan-info" class="hint">实线为目标，虚线为起点，细线为法兰路径。</p></details>
+   <div class="button-row"><button id="ar-preview" disabled>① 预览路径</button><button id="ar-execute" class="primary" disabled>② 复位到准备位</button></div>
+   <label class="check ar-confirm"><input id="ar-confirm" type="checkbox" disabled>已检查路径与双臂工作空间</label>
+   <p id="ar-status" class="hint" role="status">先预览路径；每段检查实际到位，完成后下电。</p>
+   <p class="hint ar-limit-note">未做环境/自碰撞检测。保持当前腰部、头部及夹爪开口；停止按钮随时有效。</p>
   </section>
   <section class="sidebar-settings" aria-label="关节点动设置">
    <div class="section-heading"><h2>关节状态与控制</h2><span id="joint-mode-badge">点动模式</span></div>
