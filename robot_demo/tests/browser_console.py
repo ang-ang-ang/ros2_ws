@@ -33,12 +33,19 @@ def main():
         grid_check();checks.append('22 compact sidebar axes, gripper first / lift last, explicit control modes, 2×2 cameras, debug UI removed')
         page.screenshot(path=str(args.out/'joint_mode.png'))
         page.click('#acquire');page.wait_for_function('lease?.automatic_power && state.control.leased')
+        assert page.evaluate('lease.power_policy')=='retain'
+        before_power=context.request.get(args.url+'/api/state').json()['parts']
+        page.click('#prepare-arms');page.wait_for_function('state.powered_mask===3 && !pending && !state.control.busy')
+        assert context.request.get(args.url+'/api/state').json()['parts']==before_power
+        assert page.locator('#prepare-arms').inner_text()=='双臂已上电'
+        assert all(page.locator(f'[data-part="{p}"] .part-badge').inner_text()=='已上电' for p in ('l','r'))
         lease_id=page.evaluate('lease.id')
         for part in ('l','r','h'):
             axis=7 if part!='h' else 1
             page.locator(f'[data-part="{part}"] [data-axis="{axis}"] .plus').click()
-            page.wait_for_function('(p)=>state.control.owned_part===p && !pending && !state.control.busy',arg=part)
+            page.wait_for_function('(p)=>state.control.owned_parts.includes(p) && !pending && !state.control.busy',arg=part)
             assert page.evaluate('lease.id')==lease_id
+            assert page.evaluate('state.powered_mask')==(11 if part=='h' else 3)
         page.fill('#gripper-opening','30');page.click('#gripper-set')
         page.wait_for_function('!pending && state.grippers.l.opening===30')
         page.fill('#lift-cm','1');page.click('#lift-preview')
@@ -46,7 +53,7 @@ def main():
         page.click('#lift-execute');page.wait_for_function('document.querySelector("#lift-status").textContent.includes("抬升完成")',timeout=30000)
         page.wait_for_function('!pending && !state.powered_mask')
         assert page.evaluate('lease.id')==lease_id
-        checks.append('one acquisition, direct jog + automatic L/R/head switching, gripper opening and lift after arm/head power')
+        checks.append('one acquisition, prepare both arms without motion, dual badges, L/R jog retain mask=3, head addition mask=11, gripper and exclusive lift cleanup')
         page.click('#endpoint-mode');page.wait_for_function('!document.querySelector("#ep-start").textContent.includes("等待")')
         grid_check()
         for axis,value in zip('xyz',[0,-120,0]):page.fill('#ep-'+axis,str(value))

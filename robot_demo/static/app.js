@@ -26,12 +26,13 @@ function updateControls(){
  $('stop').disabled=!connected;$('acquire').disabled=lease?!connected||c.stopping:!fresh||c.leased||locked||config?.read_only;
  $('acquire').textContent=lease?'已接管 · 释放控制':'接管控制';
  $('lease-state').textContent=c.stopping?'停止清理中':lease?'本页已接管':c.leased?'其他客户端控制中':'观察模式';
- $('lease-owner').textContent=lease?'按需上电 · 心跳 '+Math.ceil(c.lease_expires_in||0)+' s':c.owner||'连接不会自动上电';
+ $('lease-owner').textContent=lease?(c.power_policy==='retain'?'多分区保持上电':'单分区切换')+' · 心跳 '+Math.ceil(c.lease_expires_in||0)+' s':c.owner||'连接不会自动上电';
+ const armsReady=['l','r'].every(p=>c.owned_parts?.includes(p));$('prepare-arms').disabled=!fresh||!lease||locked||c.power_policy!=='retain'||armsReady;$('prepare-arms').textContent=armsReady?'双臂已上电':'双臂上电准备';
  $('lift-preview').disabled=!fresh||locked||previewPending||!state?.waist?.available;
  $('lift-execute').disabled=!fresh||!lease||locked||previewPending||!state?.waist?.available;
  $('gripper-set').disabled=!fresh||!lease||locked;
- for(const card of document.querySelectorAll('.part')){const key=card.dataset.part,p=state?.parts?.[key],invalid=!!p?.out_of_limits?.length,owned=c.owned_part===key;card.classList.toggle('stale',!fresh);const badge=card.querySelector('.part-badge');badge.textContent=invalid?'反馈超限':owned?'已上电':'待命';badge.className='part-badge'+(invalid?' invalid':owned?' on':'');for(const b of card.querySelectorAll('.joint-buttons button'))b.disabled=!fresh||!lease||locked||invalid||controlMode!=='joint';}
- $('control-hint').textContent=!connected?'状态连接中断，控制已禁用':!fresh?'反馈未就绪，等待新鲜状态':config?.read_only?'服务器为只读模式':locked?'命令执行中，完成后可继续':controlMode!=='joint'?'末端模式中仍显示关节反馈；切回关节模式可点动':lease?'点击任意可用关节，自动切换并上电对应分区':'接管一次，再点击关节 − / ＋';
+ for(const card of document.querySelectorAll('.part')){const key=card.dataset.part,p=state?.parts?.[key],invalid=!!p?.out_of_limits?.length,owned=c.owned_parts?.includes(key)||c.owned_part===key;card.classList.toggle('stale',!fresh);const badge=card.querySelector('.part-badge');badge.textContent=invalid?'反馈超限':owned?'已上电':'待命';badge.className='part-badge'+(invalid?' invalid':owned?' on':'');for(const b of card.querySelectorAll('.joint-buttons button'))b.disabled=!fresh||!lease||locked||invalid||controlMode!=='joint';}
+ $('control-hint').textContent=!connected?'状态连接中断，控制已禁用':!fresh?'反馈未就绪，等待新鲜状态':config?.read_only?'服务器为只读模式':locked?'命令执行中，完成后可继续':controlMode!=='joint'?'末端模式中仍显示关节反馈；切回关节模式可点动':lease?'点击任意可用关节，按需上电；已有分区保持上电':'接管一次，再点击关节 − / ＋';
  window.updateSpatialControls?.();
  window.updateArmResetControls?.();
 }
@@ -79,7 +80,8 @@ async function command(kind,body,label,timeoutMs){
 function runCommand(kind,body,label,timeout){return command(kind,body,label,timeout).catch(e=>toast(e.message,true));}
 function jog(part,axis,sign){const step=Number($('step').value),speed=Number($('speed').value);if(!Number.isFinite(step)||step<1||step>config.max_step_deg)return toast('步长应为 1～'+config.max_step_deg+'°',true);if(!Number.isFinite(speed)||speed<.1||speed>5)return toast('速度应为 0.1～5%',true);window.invalidateEndpoint?.('关节已调整，需要重新规划');runCommand('jog',{part,axis,delta_deg:sign*step,speed_scale:speed/100},`${partLabels[part]} J${axis} ${sign>0?'+':'−'}${step}°`);}
 $('login-form').onsubmit=async e=>{e.preventDefault();$('connect-button').disabled=true;$('login-error').textContent='';try{await api('/api/session','POST',{token:$('token').value});$('token').value='';await initialize(true);}catch(e){$('login-error').textContent=e.message;}finally{$('connect-button').disabled=false;}};
-$('acquire').onclick=async()=>{try{if(lease){await api('/api/control/lease','DELETE');clearLease();toast('已释放控制，等待停止与下电反馈');}else{lease=await api('/api/control/lease','POST',{owner:'网页控制台',automatic_power:true});toast('已接管，操作时自动切换并上电目标分区');}updateControls();}catch(e){toast(e.message,true);}};
+$('acquire').onclick=async()=>{try{if(lease){await api('/api/control/lease','DELETE');clearLease();toast('已释放控制，等待所有会话分区下电');}else{lease=await api('/api/control/lease','POST',{owner:'网页控制台',automatic_power:true,power_policy:'retain'});toast('已接管，按需上电并保持；可准备双臂');}updateControls();}catch(e){toast(e.message,true);}};
+$('prepare-arms').onclick=()=>runCommand('prepare-arms',undefined,'双臂上电准备（未发送运动）',30000);
 $('stop').onclick=async()=>{try{await api('/api/control/stop','POST');clearLease();window.invalidateEndpoint?.('已停止，请重新规划');toast('已请求停止并下电');}catch(e){toast('停止请求未确认：'+e.message,true);}};
 $('gripper-set').onclick=()=>{const opening=Number($('gripper-opening').value);if(!$('gripper-opening').value.trim()||!Number.isFinite(opening)||opening<0||opening>100)return toast('夹爪开口应为 0～100%',true);runCommand('gripper',{part:$('gripper-side').value,opening},'夹爪开口 '+opening+'%');};
 function liftArguments(){const height=Number($('lift-cm').value),speed=Number($('lift-speed').value);if(!Number.isFinite(height)||height<1||height>30)throw Error('抬升量应为 1～30 cm');if(!Number.isFinite(speed)||speed<.1||speed>2)throw Error('抬升速度应为 0.1～2%');return {height_cm:height,speed_scale:speed/100};}

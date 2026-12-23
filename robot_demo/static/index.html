@@ -15,7 +15,7 @@
  <div class="top-actions"><a href="http://127.0.0.1:8001/" target="_blank" rel="noopener">相机标定 ↗</a><button id="acquire" class="primary" disabled>接管控制</button><button id="stop" class="danger" disabled>■ 停止并下电</button></div>
 </header>
 <section id="login-panel" class="login panel">
- <div><h1>连接机器人服务</h1><p>连接后读取状态；点击“接管控制”后，操作会按需切换并上电目标分区。</p></div>
+ <div><h1>连接机器人服务</h1><p>连接后读取状态；接管后按需上电，已上电分区保持，可同时保持双臂上电。</p></div>
  <form id="login-form"><label for="token">API 访问密钥</label><div class="input-button"><input id="token" type="password" autocomplete="off" required><button id="connect-button" class="primary">连接服务</button></div></form><p id="login-error" role="alert"></p>
 </section>
 <section class="status-strip" aria-label="机器人状态">
@@ -44,7 +44,8 @@
   <section class="sidebar-settings" aria-label="关节点动设置">
    <div class="section-heading"><h2>关节状态与控制</h2><span id="joint-mode-badge">点动模式</span></div>
    <div class="joint-settings"><label>步长 °<input id="step" type="number" min="1" max="10" value="1" step="1"></label><div class="presets"><button data-step="1" class="selected">1°</button><button data-step="2">2°</button><button data-step="5">5°</button><button data-step="10">10°</button></div><label>速度 %<input id="speed" type="number" min="0.1" max="5" step="0.1" value="1"></label></div>
-   <nav class="part-jumps" aria-label="跳转控制分区"><button data-jump="l">左臂</button><button data-jump="r">右臂</button><button data-jump="h">头部</button><button data-jump="b">腰部</button><button data-jump="lift">抬升 ↓</button></nav><p id="control-hint" class="hint">接管后点击关节 − / ＋；自动切换目标分区。</p>
+   <div class="button-row"><button id="prepare-arms" disabled>双臂上电准备</button><span class="hint">点控逐条执行 · 已上电分区保持</span></div>
+   <nav class="part-jumps" aria-label="跳转控制分区"><button data-jump="l">左臂</button><button data-jump="r">右臂</button><button data-jump="h">头部</button><button data-jump="b">腰部</button><button data-jump="lift">抬升 ↓</button></nav><p id="control-hint" class="hint">接管后点击关节 − / ＋；已有分区保持上电。</p>
   </section>
   <div id="parts" class="joint-stack"></div>
   <section class="panel sidebar-section lift-panel">
@@ -70,7 +71,7 @@
     </div>
     <div class="point-readout"><span class="point-label">图像选点</span><strong id="sp-point">点击头部图像读取 base_link 三维坐标</strong><button id="ep-use-point" disabled>填入末端目标 →</button></div>
     <p class="hint perception-note">画面持续更新；坐标来自点击时的图像与同步反馈。填入目标不会执行运动。</p>
-    <div id="joint-workspace-note" class="mode-note"><strong>关节控制模式</strong><span>在左侧观察反馈并点击 − / ＋。接管一次即可切换关节；同一时刻仅操作一个分区。</span></div>
+    <div id="joint-workspace-note" class="mode-note"><strong>关节控制模式</strong><span>接管后可直接调整左右臂与其他关节，已上电分区保持。点控与 IK 逐条执行；“双臂上电准备”只上电，不移动。</span></div>
    </section>
    <section id="endpoint-panel" class="panel endpoint-panel hidden" aria-label="末端控制工作区">
     <div class="section-heading"><div><h2>末端路径规划</h2><small>URDF 法兰原点 · 可配置 TCP 偏移</small></div><select id="ep-part" aria-label="控制手臂"><option value="l">左臂</option><option value="r">右臂</option></select></div>

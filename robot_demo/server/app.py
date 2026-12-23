@@ -34,6 +34,7 @@ class Login(Body):
 class Lease(Body):
     owner: str = Field(default='网页控制台', min_length=1, max_length=40)
     automatic_power: bool = Field(default=False,strict=True)
+    power_policy: Literal['switch', 'retain'] = 'switch'
 
 
 class Power(Body):
@@ -168,6 +169,8 @@ def create_app(settings=None, backend_factory=None):
                 'max_speed_scale': 0.05, 'state_hz': settings.state_hz, 'camera_hz': settings.camera_hz,
                 'min_lift_cm': 1, 'max_lift_cm': 30, 'max_lift_speed_scale': 0.02,
                 'lease_seconds': settings.lease_seconds, 'cameras': settings.cameras,
+                'web_power_policy':'retain','retained_power_available':True,
+                'parallel_ptp_available':False,'motion_execution':'single_action',
                 'perception_available':app.state.controller.backend.perception is not None,
                 'perception_error':app.state.controller.backend.perception_error,
                 'endpoint_available':app.state.controller.backend.endpoint is not None,
@@ -187,7 +190,11 @@ def create_app(settings=None, backend_factory=None):
         return app.state.controller.events.read(after,limit)
 
     @app.post('/api/control/lease', dependencies=api, status_code=201)
-    async def acquire(body: Lease): return app.state.controller.acquire(body.owner,body.automatic_power)
+    async def acquire(body: Lease): return app.state.controller.acquire(body.owner,body.automatic_power,body.power_policy)
+
+    @app.post('/api/control/prepare-arms', dependencies=api, status_code=202)
+    async def prepare_arms(x_control_lease: str | None = Header(default=None)):
+        return app.state.controller.submit(x_control_lease, 'prepare-arms')
 
     @app.post('/api/control/heartbeat', dependencies=api)
     async def heartbeat(x_control_lease: str | None = Header(default=None)):

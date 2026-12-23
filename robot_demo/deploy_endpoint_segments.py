@@ -14,12 +14,13 @@ parser.add_argument('--target',default=os.environ.get('INEX_SSH_TARGET','f1'))
 parser.add_argument('--out',type=Path,default=Path('robot_demo/artifacts/console_online_20261222'))
 args=parser.parse_args();out=args.out;out.mkdir(parents=True,exist_ok=True)
 files=['robot_demo/server/endpoint.py','robot_demo/server/app.py','robot_demo/server/backends.py','robot_demo/server/control.py','robot_demo/server/events.py',
+       'robot_demo/server/power_session.py','robot_smoke/joint_control_core.py',
        'robot_demo/server/arm_reset.py','robot_demo/config/arm_ready_pose.json',
        'robot_demo/static/arm-reset.js','robot_demo/static/arm-reset.css',
        'robot_smoke/manual_joint_control.py','robot_smoke/raise_waist.py',
        'robot_demo/server/perception.py','robot_demo/server/depth_view.py',
        'robot_demo/static/index.html','robot_demo/static/app.js','robot_demo/static/spatial.js','robot_demo/static/console-log.js',
-       'robot_demo/static/style.css','robot_demo/static/spatial.css','robot_demo/CONSOLE_GUIDE.md','robot_demo/ARM_READY.md',
+       'robot_demo/static/style.css','robot_demo/static/spatial.css','robot_demo/CONSOLE_GUIDE.md','robot_demo/ARM_READY.md','robot_demo/POWER_SESSION.md',
        'robot_demo/PERCEPTION_CONTROL.md','robot_demo/VALIDATION.md','robot_demo/README.md','README.md']
 with tarfile.open('/tmp/inex_endpoint_segments_update.tar.gz','w:gz') as a:
  for f in files:a.add(f,arcname=f)
@@ -88,6 +89,8 @@ try:
  with tarfile.open('/tmp/inex_endpoint_segments_update.tar.gz') as a:a.extractall(root,filter='data')
  p,c,s=start();assert c['endpoint_available'],c.get('endpoint_error');assert c['perception_available'],c.get('perception_error');assert c['endpoint_max_distance_mm']==100;assert c['endpoint_max_path_excursion_mm']==120;assert c['endpoint_max_request_distance_mm']==300;assert c['endpoint_max_segments']==64;assert s['healthy'] and s['powered_mask']==0 and not s['control']['leased']
  assert 'automatic_power' in s['control'],'统一接管状态字段缺失'
+ assert 'owned_parts' in s['control'] and s['control']['owned_powered_mask']==0,'多分区控制归属字段缺失'
+ assert c['web_power_policy']=='retain' and not c['parallel_ptp_available'],'上电策略能力不匹配'
  assert 'stream_id' in read(8000,'/api/logs'),'运行日志接口缺失'
  assert c['arm_reset_available'],c.get('arm_reset_error')
  assert read(8000,'/api/arm-reset/preset')['power_off_on_completion'],'手臂准备位接口缺失'

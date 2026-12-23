@@ -69,6 +69,9 @@ class Controller:
             'owner': self.lease['owner'] if self.lease else None,
             'lease_expires_in': max(0, self.deadline-time.monotonic()) if self.lease else 0,
             'owned_part': self.backend.owned,
+            'owned_parts': [key for key in PARTS if key in self.backend.owned_parts],
+            'owned_powered_mask': sum(PARTS[key].mask for key in self.backend.owned_parts),
+            'power_policy': self.backend.power_policy,
             'busy': self.busy, 'stopping': self.stopping,
             'read_only': self.settings.read_only,
             'max_step_deg': self.settings.max_step_deg,
@@ -85,7 +88,7 @@ class Controller:
             if report is not None else None)
         return result
 
-    def acquire(self, owner, automatic_power=False):
+    def acquire(self, owner, automatic_power=False, power_policy='switch'):
         if self.settings.read_only: raise ControlError(403, '服务器以只读模式运行')
         if self.lease or self.busy or self.stopping or self.backend.owned is not None:
             raise ControlError(409, '控制权已被占用或正在停止清理')
@@ -93,11 +96,15 @@ class Controller:
             raise ControlError(503, '机器人反馈未就绪')
         if self.latest.get('powered_mask', 0) != 0:
             raise ControlError(409, '已有外部分区上电，请先由原控制端释放')
-        self.lease = {'id': secrets.token_urlsafe(24), 'owner': owner, 'automatic_power': automatic_power}
+        if power_policy == 'retain' and not automatic_power:
+            raise ControlError(422, '保持上电策略需要 automatic_power=true')
+        try: self.backend.configure_power_policy(power_policy)
+        except (ValueError, RuntimeError) as exc: raise ControlError(422, str(exc)) from exc
+        self.lease = {'id': secrets.token_urlsafe(24), 'owner': owner, 'automatic_power': automatic_power, 'power_policy': power_policy}
         self.deadline = time.monotonic() + self.settings.lease_seconds
         self.backend.lease_deadline = self.deadline
         self.last_error = None
-        self.events.add('INFO','control','控制权已接管',owner=owner,automatic_power=automatic_power)
+        self.events.add('INFO','control','控制权已接管',owner=owner,automatic_power=automatic_power,power_policy=power_policy)
         return {**self.lease, 'expires_in': self.settings.lease_seconds}
 
     def check_lease(self, lease_id):
@@ -128,6 +135,15 @@ class Controller:
             if not 0 <= arguments['opening'] <= 100:
                 raise ControlError(422, '夹爪开口比例必须在 0～100%')
         automatic=bool(self.lease.get('automatic_power'))
+        if kind == 'prepare-arms':
+            if not automatic or self.backend.power_policy != 'retain':
+                raise ControlError(409, '准备双臂需要网页多分区保持上电租约')
+            try:
+                s = self.backend.snapshot()
+                for key in ('l', 'r'):
+                    p = s['parts'][key]
+                    plan_joint(p['degrees'], p['lower_deg'], p['upper_deg'], 1, '+0')
+            except (ValueError, RuntimeError, KeyError) as exc: raise ControlError(422, str(exc)) from exc
         if automatic and kind=='jog':
             # Validate the target BEFORE any partition switch or power request.
             try:
@@ -139,7 +155,7 @@ class Controller:
         if kind == 'endpoint':
             try: plan = self.backend.endpoint.validate(arguments['plan_id'])
             except (ValueError, RuntimeError) as exc: raise ControlError(422,str(exc)) from exc
-            if not automatic and self.backend.owned != plan['part']: raise ControlError(409,'请先给预览对应的手臂上电')
+            if not automatic and not self.backend.owns(plan['part']): raise ControlError(409,'请先给预览对应的手臂上电')
         if kind == 'arm-reset':
             if not automatic: raise ControlError(409, '手臂准备位需要按需上电模式，请释放后通过网页重新接管')
             if self.backend.arm_reset is None: raise ControlError(503, self.backend.arm_reset_error or '手臂准备位未就绪')
@@ -179,6 +195,10 @@ class Controller:
                 job['result'] = await asyncio.to_thread(self.backend.move_endpoint,args['plan_id'],args['speed'])
             elif kind == 'arm-reset':
                 job['result'] = await asyncio.to_thread(self.backend.arm_reset.execute, args['plan_id'], args['speed'], self._prepare_partition)
+            elif kind == 'prepare-arms':
+                await asyncio.to_thread(self._prepare_arms)
+                job['result'] = {'owned_parts': [key for key in PARTS if key in self.backend.owned_parts],
+                                 'powered_mask': self.backend.snapshot()['powered_mask'], 'motion_sent': False}
             # A STOP arriving at completion must not be reported as an ordinary success.
             if self.backend.abort.is_set(): raise RuntimeError('命令已中止')
             job['status'] = 'succeeded'
@@ -208,11 +228,12 @@ class Controller:
             self.busy = False
 
     def _prepare_partition(self, target):
-        """Switch only our own partition, confirm power-off, and preserve all guards."""
+        """Prepare owned groups without adopting outside power; retain or switch."""
         self.backend.check_abort()
         state=self.backend.snapshot();owned=self.backend.owned
-        expected=PARTS[owned].mask if owned else 0
+        expected=sum(PARTS[key].mask for key in self.backend.owned_parts)
         details=dict(part=owned,target_part=target,state=state.get('state'),
+                     owned_parts=[p for p in PARTS if p in self.backend.owned_parts],power_policy=self.backend.power_policy,
                      session_phase=state.get('session_phase'),powered_mask=state.get('powered_mask'),
                      expected_powered_mask=expected,robot_mode=state.get('robot_mode'),
                      profile=state.get('profile'),feedback_age_ms=state.get('feedback_age_ms'),
@@ -235,9 +256,21 @@ class Controller:
                    f'session_phase={state.get("session_phase")}；禁止开始新动作')
         if target is not None and state['parts'][target]['out_of_limits']:
             reject('目标分区反馈超限，禁止自动上电')
-        if owned==target:return
+        if target is not None and self.backend.owns(target): return
+        retaining = self.backend.power_policy == 'retain' and target is not None
+        if retaining:
+            self.events.add('INFO', 'power', '追加目标分区上电，保留已上电分区', part=target,
+                            owned_parts=[p for p in PARTS if p in self.backend.owned_parts])
+            self.backend.power_on(target)
+            self.backend.check_abort()
+            latest = self.backend.snapshot()
+            expected = sum(PARTS[key].mask for key in self.backend.owned_parts)
+            if not latest.get('healthy') or not self.backend.owns(target) or latest.get('powered_mask') != expected:
+                raise RuntimeError('追加上电反馈与会话所有权不匹配')
+            return
         if owned is not None:
-            self.events.add('INFO','power','自动切换：原分区下电',part=owned,next_part=target)
+            self.events.add('INFO','power','清理所有会话分区下电' if self.backend.power_policy=='retain' else '自动切换：原分区下电',part=owned,next_part=target,
+                            owned_parts=[p for p in PARTS if p in self.backend.owned_parts])
             self.backend.power_off()
         self.backend.check_abort()
         state=self.backend.snapshot()
@@ -251,6 +284,14 @@ class Controller:
             if self.backend.owned!=target or state.get('powered_mask')!=PARTS[target].mask:
                 raise RuntimeError('目标分区上电反馈不匹配')
 
+    def _prepare_arms(self):
+        # Validate BOTH before the first write, including a change after submit.
+        self.backend.check_abort(); s = self.backend.snapshot()
+        for key in ('l', 'r'):
+            p = s['parts'][key]
+            plan_joint(p['degrees'], p['lower_deg'], p['upper_deg'], 1, '+0')
+        for key in ('l', 'r'): self._prepare_partition(key)
+
     def stop(self, reason='用户停止'):
         self.backend.abort.set()
         self.lease = None
@@ -259,7 +300,7 @@ class Controller:
             self.events.add('WARN','control','停止并下电请求',reason=reason)
             self.stopping = True
             self.stop_task = asyncio.create_task(self._stop_and_cleanup(reason, self.active))
-        return {'accepted': True, 'message': '已请求停止并下电本服务分区', 'reason': reason}
+        return {'accepted': True, 'message': '已请求停止并下电所有会话分区', 'reason': reason}
 
     async def _stop_and_cleanup(self, reason, active):
         errors = []

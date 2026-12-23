@@ -26,6 +26,34 @@ PARTS = {
 }
 
 
+def watchdog_groups(state):
+    """Read both legacy single-group and retained multi-group ownership records.
+
+    Group 0 (ALL) is deliberately excluded: cleanup must stay within ownership.
+    """
+    groups = state.get('groups')
+    if groups is None: groups = [] if state.get('group') is None else [state['group']]
+    if not isinstance(groups, list) or any(type(g) is not int or g not in (1, 2, 3, 4) for g in groups):
+        raise ValueError('看门狗上电组记录无效')
+    groups = sorted(set(groups)); masks = {part.group: part.mask for part in PARTS.values()}
+    if 'mask' in state and state['mask'] != sum(masks[group] for group in groups):
+        raise ValueError('看门狗上电组与掩码不一致')
+    return groups
+
+
+def cleanup_watchdog_groups(state, request_once):
+    """Try every recorded group twice, including after a transport exception."""
+    groups = watchdog_groups(state); errors = []
+    if not groups: return errors
+    requests = [('stop_motion', 'StopMotion', {})] + [
+        ('power_change', 'PowerChange', {'power_on': False, 'group': group}) for group in groups]
+    for attempt in range(2):
+        for name, typ, fields in requests:
+            try: request_once(name, typ, fields, attempt)
+            except Exception as exc: errors.append(f'{attempt} {name} {fields}: {exc}')
+    return errors
+
+
 def finite_number(value):
     number = float(value)
     if not math.isfinite(number):

@@ -26,7 +26,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/base_link.STL" />
+          filename="package://huaqin_20260924/meshes/base_link.STL" />
       </geometry>
       <material
         name="">
@@ -40,7 +40,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/base_link.STL" />
+          filename="package://huaqin_20260924/meshes/base_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -66,7 +66,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_1.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_1.STL" />
       </geometry>
       <material
         name="">
@@ -80,7 +80,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_1.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_1.STL" />
       </geometry>
     </collision>
   </link>
@@ -124,7 +124,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_2.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_2.STL" />
       </geometry>
       <material
         name="">
@@ -138,7 +138,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_2.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_2.STL" />
       </geometry>
     </collision>
   </link>
@@ -182,7 +182,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_3.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_3.STL" />
       </geometry>
       <material
         name="">
@@ -196,7 +196,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_3.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_3.STL" />
       </geometry>
     </collision>
   </link>
@@ -240,7 +240,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_4.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_4.STL" />
       </geometry>
       <material
         name="">
@@ -254,7 +254,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_4.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_4.STL" />
       </geometry>
     </collision>
   </link>
@@ -298,7 +298,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_5.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_5.STL" />
       </geometry>
       <material
         name="">
@@ -312,7 +312,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/body_link_5.STL" />
+          filename="package://huaqin_20260924/meshes/body_link_5.STL" />
       </geometry>
     </collision>
   </link>
@@ -356,7 +356,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/head_link_1.STL" />
+          filename="package://huaqin_20260924/meshes/head_link_1.STL" />
       </geometry>
       <material
         name="">
@@ -370,7 +370,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/head_link_1.STL" />
+          filename="package://huaqin_20260924/meshes/head_link_1.STL" />
       </geometry>
     </collision>
   </link>
@@ -414,7 +414,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/head_link_2.STL" />
+          filename="package://huaqin_20260924/meshes/head_link_2.STL" />
       </geometry>
       <material
         name="">
@@ -428,7 +428,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/head_link_2.STL" />
+          filename="package://huaqin_20260924/meshes/head_link_2.STL" />
       </geometry>
     </collision>
   </link>
@@ -472,7 +472,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Head_link.STL" />
+          filename="package://huaqin_20260924/meshes/Head_link.STL" />
       </geometry>
       <material
         name="">
@@ -486,7 +486,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Head_link.STL" />
+          filename="package://huaqin_20260924/meshes/Head_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -512,21 +512,21 @@
 <joint name="left_fixed" type="fixed">
     <parent link="body_link_5"/>
     <child link="AR10-10_08L-W4C1C15_base"/>
-    <origin xyz="-0.00917218196952374 0.092999999999562 0.350271497809794" rpy="-1.5707963267949 0 0"/>
+    <origin xyz="-0.00917218196952374 0.04950000000037 0.350271497809794" rpy="-1.5707963267949 0 0"/>
   </joint>
 
  <!--base-->
   <link name="AR10-10_08L-W4C1C15_base">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
       <material name="white"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
     </collision>
@@ -536,13 +536,13 @@
     <child link="AR10-10_08L-W4C1C15_link1"/>
     <limit effort="204" lower="-6.2832" upper="6.2832" velocity="3.141592653589793"/>
     <axis xyz="0 0 1"/>
-    <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
+    <origin rpy="0.0000000000 -0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.0000000000"/>
   </joint>
   <!--link 1-->
   <link name="AR10-10_08L-W4C1C15_link1">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -554,7 +554,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -564,13 +564,13 @@
     <child link="AR10-10_08L-W4C1C15_link2"/>
     <limit effort="204" lower="-2.1817" upper="2.1817" velocity="3.141592653589793"/>
     <axis xyz="0 1 0"/>
-    <origin rpy="0 0 0" xyz="0.0 0.0 0.206"/>
+    <origin rpy="0.0000000000 -0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.2060000000"/>
   </joint>
   <!--link 2-->
   <link name="AR10-10_08L-W4C1C15_link2">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0.0"/>
       <material name="white"/>
@@ -582,7 +582,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0.0"/>
     </collision>
@@ -592,13 +592,13 @@
     <child link="AR10-10_08L-W4C1C15_link3"/>
     <limit effort="113" lower="-3.1067" upper="3.1067" velocity="3.141592653589793"/>
     <axis xyz="0 0 1"/>
-    <origin rpy="0 0 0" xyz="0.0 0.0 0.3375"/>
+    <origin rpy="-0.0000000000 -0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.3375000000"/>
   </joint>
   <!--link 3-->
   <link name="AR10-10_08L-W4C1C15_link3">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -610,7 +610,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -621,14 +621,14 @@
     <limit effort="113" lower="-1.6755" upper="2.4435" velocity="3.141592653589793"/>
     <!--     lower="-1.5708" upper="1.5708" -->
     <axis xyz="0 1 0"/>
-    <!--     <origin rpy="0 0 0" xyz=0.015 0.0 0.0/> -->
+    <!--     <origin rpy="0.0000000000 -0.0000000000 0.0000000000" xyz="0.0150000000 0.0000000000 0.0000000000"/> -->
     <origin rpy="0 0 0" xyz="0.015 0.0 0.0"/>
   </joint>
   <!--link 4-->
   <link name="AR10-10_08L-W4C1C15_link4">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link4.stl" scale=".001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link4.stl" scale=".001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
       <material name="white"/>
@@ -640,7 +640,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link4.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link4.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
     </collision>
@@ -650,13 +650,13 @@
     <child link="AR10-10_08L-W4C1C15_link5"/>
     <limit effort="70" lower="-3.1067" upper="3.1067" velocity="3.141592653589793"/>
     <axis xyz="0 0 1"/>
-    <origin rpy="0 0 0" xyz="-0.015 0.0 0.367"/>
+    <origin rpy="-0.0000000000 -0.0000000000 0.0000000000" xyz="-0.0150000000 0.0000000000 0.3670000000"/>
   </joint>
   <!--link 5-->
   <link name="AR10-10_08L-W4C1C15_link5">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -668,7 +668,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -678,13 +678,13 @@
     <child link="AR10-10_08L-W4C1C15_link6"/>
     <limit effort="70" lower="-1.0472" upper="1.0472" velocity="3.141592653589793"/>
     <axis xyz="0 1 0"/>
-    <origin rpy="0.0 0.0 0" xyz="0.0 0.0 0.0"/>
+    <origin rpy="0.0000000000 -0.0000000000 -0.0000000000" xyz="0.0000000000 0.0000000000 0.0000000000"/>
   </joint>
   <!--link 6-->
   <link name="AR10-10_08L-W4C1C15_link6">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -696,7 +696,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -706,13 +706,13 @@
     <child link="AR10-10_08L-W4C1C15_link7"/>
     <limit effort="70" lower="-1.5708" upper="1.5708" velocity="3.141592653589793"/>
     <axis xyz="1 0 0"/>
-    <origin rpy="0.0 0.0 0" xyz="0.0 0.0 0.0"/>
+    <origin rpy="0.0000000000 0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.0000000000"/>
   </joint>
   <!--link 7-->
   <link name="AR10-10_08L-W4C1C15_link7">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
       <material name="white"/>
@@ -724,7 +724,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08L-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08L-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
     </collision>
@@ -739,27 +739,27 @@
   <joint name="AR10-10_08L-W4C1C15_flan_joint" type="fixed">
     <parent link="AR10-10_08L-W4C1C15_link7"/>
     <child link="AR10-10_08L-W4C1C15_flan_link"/>
-    <origin rpy="0 0 0" xyz="0 0 0.1105"/>
+    <origin rpy="-0.0000000000 0.0000000000 -0.0000000000" xyz="0.0000000000 0.0000000000 0.1105000000"/>
   </joint>
 
 <joint name="right_fixed" type="fixed">
     <parent link="body_link_5"/>
     <child link="AR10-10_08R-W4C1C15_base"/>
-    <origin xyz="-0.00917218196961417 -0.093000000000438 0.350271497809794" rpy="1.5707963267949 0 0"/>
+    <origin xyz="-0.00917218196961417 -0.04950000000037 0.350271497809794" rpy="1.5707963267949 0 0"/>
   </joint>
 
    <!--base-->
   <link name="AR10-10_08R-W4C1C15_base">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
       <material name="white"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_base.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
     </collision>
@@ -769,13 +769,13 @@
     <child link="AR10-10_08R-W4C1C15_link1"/>
     <limit effort="204" lower="-6.2832" upper="6.2832" velocity="3.141592653589793"/>
     <axis xyz="0 0 1"/>
-    <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
+    <origin rpy="0.0000000000 -0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.0000000000"/>
   </joint>
   <!--link 1-->
   <link name="AR10-10_08R-W4C1C15_link1">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -787,7 +787,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link1.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -797,13 +797,13 @@
     <child link="AR10-10_08R-W4C1C15_link2"/>
     <limit effort="204" lower="-2.1817" upper="2.1817" velocity="3.141592653589793"/>
     <axis xyz="0 1 0"/>
-    <origin rpy="0 0 0" xyz="0.0 0.0 0.206"/>
+    <origin rpy="0.0000000000 -0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.2060000000"/>
   </joint>
   <!--link 2-->
   <link name="AR10-10_08R-W4C1C15_link2">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0.0"/>
       <material name="white"/>
@@ -815,7 +815,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link2.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0.0"/>
     </collision>
@@ -825,13 +825,13 @@
     <child link="AR10-10_08R-W4C1C15_link3"/>
     <limit effort="113" lower="-3.1067" upper="3.1067" velocity="3.141592653589793"/>
     <axis xyz="0 0 1"/>
-    <origin rpy="0 0 0" xyz="0.0 0.0 0.3375"/>
+    <origin rpy="-0.0000000000 -0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.3375000000"/>
   </joint>
   <!--link 3-->
   <link name="AR10-10_08R-W4C1C15_link3">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -843,7 +843,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link3.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -854,14 +854,14 @@
     <limit effort="113" lower="-1.6755" upper="2.4435" velocity="3.141592653589793"/>
     <!--     lower="-1.5708" upper="1.5708" -->
     <axis xyz="0 1 0"/>
-    <!--     <origin rpy="0 0 0" xyz=0.015 0.0 0.0/> -->
+    <!--     <origin rpy="0.0000000000 -0.0000000000 0.0000000000" xyz="0.0150000000 0.0000000000 0.0000000000"/> -->
     <origin rpy="0 0 0" xyz="0.015 0.0 0.0"/>
   </joint>
   <!--link 4-->
   <link name="AR10-10_08R-W4C1C15_link4">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link4.stl" scale=".001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link4.stl" scale=".001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
       <material name="white"/>
@@ -873,7 +873,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link4.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link4.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
     </collision>
@@ -883,13 +883,13 @@
     <child link="AR10-10_08R-W4C1C15_link5"/>
     <limit effort="70" lower="-3.1067" upper="3.1067" velocity="3.141592653589793"/>
     <axis xyz="0 0 1"/>
-    <origin rpy="0 0 0" xyz="-0.015 0.0 0.367"/>
+    <origin rpy="-0.0000000000 -0.0000000000 0.0000000000" xyz="-0.0150000000 0.0000000000 0.3670000000"/>
   </joint>
   <!--link 5-->
   <link name="AR10-10_08R-W4C1C15_link5">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -901,7 +901,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link5.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -911,13 +911,13 @@
     <child link="AR10-10_08R-W4C1C15_link6"/>
     <limit effort="70" lower="-1.0472" upper="1.0472" velocity="3.141592653589793"/>
     <axis xyz="0 1 0"/>
-    <origin rpy="0.0 0.0 0" xyz="0.0 0.0 0.0"/>
+    <origin rpy="0.0000000000 -0.0000000000 -0.0000000000" xyz="0.0000000000 0.0000000000 0.0000000000"/>
   </joint>
   <!--link 6-->
   <link name="AR10-10_08R-W4C1C15_link6">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
       <material name="white"/>
@@ -929,7 +929,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link6.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -939,13 +939,13 @@
     <child link="AR10-10_08R-W4C1C15_link7"/>
     <limit effort="70" lower="-1.5708" upper="1.5708" velocity="3.141592653589793"/>
     <axis xyz="1 0 0"/>
-    <origin rpy="0.0 0.0 0" xyz="0.0 0.0 0.0"/>
+    <origin rpy="0.0000000000 0.0000000000 0.0000000000" xyz="0.0000000000 0.0000000000 0.0000000000"/>
   </joint>
   <!--link 7-->
   <link name="AR10-10_08R-W4C1C15_link7">
     <visual>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
       <material name="white"/>
@@ -957,7 +957,7 @@
     </inertial>
     <collision>
       <geometry>
-        <mesh filename="../meshes/AR10-10_08R-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
+        <mesh filename="package://huaqin_20260924/meshes/AR10-10_08R-W4C1C15_link7.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0.0 0.0"/>
     </collision>
@@ -972,7 +972,7 @@
   <joint name="AR10-10_08R-W4C1C15_flan_joint" type="fixed">
     <parent link="AR10-10_08R-W4C1C15_link7"/>
     <child link="AR10-10_08R-W4C1C15_flan_link"/>
-    <origin rpy="0 0 0" xyz="0 0 0.1105"/>
+    <origin rpy="-0.0000000000 0.0000000000 -0.0000000000" xyz="0.0000000000 0.0000000000 0.1105000000"/>
   </joint>
    <link
     name="R_arm_camera_Link">
@@ -996,7 +996,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/R_arm_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/R_arm_camera_Link.STL" />
       </geometry>
       <material
         name="">
@@ -1010,7 +1010,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/R_arm_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/R_arm_camera_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1049,7 +1049,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/R_D_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/R_D_Claw_Link.STL" />
       </geometry>
       <material
         name="">
@@ -1063,7 +1063,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/R_D_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/R_D_Claw_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1107,7 +1107,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/R_U_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/R_U_Claw_Link.STL" />
       </geometry>
       <material
         name="">
@@ -1121,7 +1121,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/R_U_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/R_U_Claw_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1165,7 +1165,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/L_arm_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/L_arm_camera_Link.STL" />
       </geometry>
       <material
         name="">
@@ -1179,7 +1179,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/L_arm_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/L_arm_camera_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1223,7 +1223,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/L_D_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/L_D_Claw_Link.STL" />
       </geometry>
       <material
         name="">
@@ -1237,7 +1237,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/L_D_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/L_D_Claw_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1281,7 +1281,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/L_U_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/L_U_Claw_Link.STL" />
       </geometry>
       <material
         name="">
@@ -1295,7 +1295,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/L_U_Claw_Link.STL" />
+          filename="package://huaqin_20260924/meshes/L_U_Claw_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1339,7 +1339,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chest_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/chest_camera_Link.STL" />
       </geometry>
       <material
         name="">
@@ -1353,7 +1353,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chest_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/chest_camera_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1392,7 +1392,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_front_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_front_link1.STL" />
       </geometry>
       <material
         name="">
@@ -1406,7 +1406,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_front_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_front_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -1450,7 +1450,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_front_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_front_link2.STL" />
       </geometry>
       <material
         name="">
@@ -1464,7 +1464,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_front_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_front_link2.STL" />
       </geometry>
     </collision>
   </link>
@@ -1508,7 +1508,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_rear_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_rear_link1.STL" />
       </geometry>
       <material
         name="">
@@ -1522,7 +1522,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_rear_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_rear_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -1566,7 +1566,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_rear_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_rear_link2.STL" />
       </geometry>
       <material
         name="">
@@ -1580,7 +1580,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_L_wheel_rear_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_L_wheel_rear_link2.STL" />
       </geometry>
     </collision>
   </link>
@@ -1624,7 +1624,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_front_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_front_link1.STL" />
       </geometry>
       <material
         name="">
@@ -1638,7 +1638,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_front_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_front_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -1682,7 +1682,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_front_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_front_link2.STL" />
       </geometry>
       <material
         name="">
@@ -1696,7 +1696,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_front_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_front_link2.STL" />
       </geometry>
     </collision>
   </link>
@@ -1740,7 +1740,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_rear_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_rear_link1.STL" />
       </geometry>
       <material
         name="">
@@ -1754,7 +1754,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_rear_link1.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_rear_link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -1798,7 +1798,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_rear_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_rear_link2.STL" />
       </geometry>
       <material
         name="">
@@ -1812,7 +1812,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/chassis_R_wheel_rear_link2.STL" />
+          filename="package://huaqin_20260924/meshes/chassis_R_wheel_rear_link2.STL" />
       </geometry>
     </collision>
   </link>
@@ -1856,7 +1856,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LFF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/LFF_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -1870,7 +1870,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LFF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/LFF_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1909,7 +1909,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/LF_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -1923,7 +1923,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/LF_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1962,7 +1962,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Lb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Lb_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -1976,7 +1976,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Lb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Lb_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2015,7 +2015,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Lbb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Lbb_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -2029,7 +2029,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Lbb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Lbb_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2068,7 +2068,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Rbb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Rbb_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -2082,7 +2082,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Rbb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Rbb_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2121,7 +2121,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Rb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Rb_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -2135,7 +2135,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/Rb_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/Rb_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2174,7 +2174,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/RF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/RF_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -2188,7 +2188,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/RF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/RF_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2227,7 +2227,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/RFF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/RFF_Radar_link.STL" />
       </geometry>
       <material
         name="">
@@ -2241,7 +2241,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/RFF_Radar_link.STL" />
+          filename="package://huaqin_20260924/meshes/RFF_Radar_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2280,7 +2280,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LFU_Radar_Link.STL" />
+          filename="package://huaqin_20260924/meshes/LFU_Radar_Link.STL" />
       </geometry>
       <material
         name="">
@@ -2294,7 +2294,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LFU_Radar_Link.STL" />
+          filename="package://huaqin_20260924/meshes/LFU_Radar_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2333,7 +2333,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LbU_Radar_Link.STL" />
+          filename="package://huaqin_20260924/meshes/LbU_Radar_Link.STL" />
       </geometry>
       <material
         name="">
@@ -2347,7 +2347,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/LbU_Radar_Link.STL" />
+          filename="package://huaqin_20260924/meshes/LbU_Radar_Link.STL" />
       </geometry>
     </collision>
   </link>
@@ -2386,7 +2386,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/AGV_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/AGV_camera_Link.STL" />
       </geometry>
       <material
         name="">
@@ -2400,7 +2400,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="../meshes/AGV_camera_Link.STL" />
+          filename="package://huaqin_20260924/meshes/AGV_camera_Link.STL" />
       </geometry>
     </collision>
   </link>

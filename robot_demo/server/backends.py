@@ -39,6 +39,9 @@ class BaseBackend:
         self.settings = settings
         self.abort = threading.Event()
         self.lease_deadline = 0.0
+        self.power_policy = 'switch'
+        self.retained_parts = set()
+        self.exclusive_body = False
         self.frames = {}
         self.frame_lock = threading.Lock()
         self.camera_errors = {}
@@ -53,6 +56,18 @@ class BaseBackend:
         self.arm_reset_error = None
         self.last_arm_reset_report = None
         self.emit = lambda *args,**kwargs: None
+
+    @property
+    def owned_parts(self):
+        if self.power_policy == 'retain' and not self.exclusive_body: return set(self.retained_parts)
+        return {self.owned} if self.owned is not None else set()
+
+    def owns(self, part): return part in self.owned_parts
+
+    def configure_power_policy(self, policy):
+        if policy not in ('switch', 'retain'): raise ValueError('未知上电策略')
+        if self.owned is not None or self.owned_parts: raise RuntimeError('修改上电策略前必须全部下电')
+        self.power_policy = policy
 
     def init_features(self):
         try:
@@ -73,7 +88,7 @@ class BaseBackend:
     def move_endpoint(self, plan_id, speed):
         self.check_abort()
         plan = self.endpoint.validate(plan_id, consume=True)
-        if self.owned != plan['part']: raise RuntimeError('请先给预览对应的手臂上电')
+        if not self.owns(plan['part']): raise RuntimeError('请先给预览对应的手臂上电')
         self.last_endpoint_report = {'plan': plan, 'endpoint_verified': False,
                                      'segment_count': plan['segment_count'], 'completed_segments': 0,
                                      'current_segment': 0, 'phase': 'running', 'segments': []}
@@ -210,7 +225,7 @@ class MockBackend(BaseBackend):
             for p in parts.values():
                 p['out_of_limits'] = [i+1 for i, (q, lo, hi) in enumerate(zip(p['degrees'], p['lower_deg'], p['upper_deg'])) if not lo <= q <= hi]
             return dict(ready=True, healthy=True, feedback_age_ms=0, state=self.state, session_phase=0,
-                        powered_mask=PARTS[self.owned].mask if self.owned else 0,
+                        powered_mask=sum(PARTS[key].mask for key in self.owned_parts),
                         robot_mode=self.mode, profile=1, parts=parts,
                         grippers={'l': {'opening': self.grippers['l']}, 'r': {'opening': self.grippers['r']}},
                         diagnostics='MOCK：模拟反馈', cameras=self.camera_state(), waist=self.waist_state(parts['b']['degrees']))
@@ -231,6 +246,7 @@ class MockBackend(BaseBackend):
         self.waist.report = {'height_cm': height, 'trajectory_checks': checks, 'motions': []}
         self.waist.active = True
         try:
+            self.exclusive_body = True
             self.power_on('b')
             for segment in checks['segments']:
                 self.check_abort()
@@ -244,7 +260,10 @@ class MockBackend(BaseBackend):
                                                    'endpoint_verified': True, 'phase': 'verified'})
             return {**self.waist.summary(plan, checks), 'measured_lift_cm': height, 'simulated': True}
         finally:
-            self.power_off()
+            try: self.power_off()
+            finally:
+                if self.power_policy == 'retain' and self.owned is not None: self.retained_parts.add(self.owned)
+                self.exclusive_body = False
             self.waist.last_lift_cm = self.waist.model.fk(self.parts['b']['degrees'])[2][3]*100-self.waist.origin
             self.waist.active = False
             self.last_lift_report = copy.deepcopy(self.waist.report)
@@ -252,24 +271,30 @@ class MockBackend(BaseBackend):
     def power_on(self, key):
         self.check_abort()
         with self.lock:
-            if self.owned:
+            retaining = self.power_policy == 'retain' and not self.exclusive_body
+            if self.owned and not retaining:
                 raise RuntimeError('请先下电当前分区')
             p = self.parts[key]
             plan_joint(p['degrees'], p['lower_deg'], p['upper_deg'], 1, '+0')
-            self.owned = key; self.mode = PARTS[key].mode; self.state = 1
+            if retaining: self.retained_parts.add(key)
+            self.owned = key; self.mode = 3 if retaining else PARTS[key].mode; self.state = 1
 
     def move(self, key, axis, delta, speed, max_step):
         self.check_abort()
         validate_speed(speed)
         with self.lock:
-            if self.owned != key: raise RuntimeError('请先给所选分区上电')
+            if not self.owns(key): raise RuntimeError('请先给所选分区上电')
             p = self.parts[key]; start = p['degrees'].copy()
             target = plan_joint(start, p['lower_deg'], p['upper_deg'], axis, f'{delta:+.10f}', max_step)
+            held = {k: v['degrees'].copy() for k, v in self.parts.items() if k != key}
             self.state = 2
         try:
             for i in range(1, 21):
                 self.check_abort()
-                with self.lock: self.parts[key]['degrees'] = [a+(b-a)*i/20 for a,b in zip(start,target)]
+                with self.lock:
+                    if any(max(abs(a-b) for a,b in zip(self.parts[k]['degrees'], q)) > .25 for k,q in held.items()):
+                        raise RuntimeError('非控制分区反馈变化超过 0.25°')
+                    self.parts[key]['degrees'] = [a+(b-a)*i/20 for a,b in zip(start,target)]
                 time.sleep(0.015)
         finally:
             with self.lock: self.state = 1 if self.owned is not None else 0
@@ -282,7 +307,7 @@ class MockBackend(BaseBackend):
         return {'side': side, 'opening': opening, 'initialized': True, 'simulated': True}
 
     def power_off(self):
-        with self.lock: self.owned = None; self.mode = 3; self.state = 0
+        with self.lock: self.retained_parts.clear(); self.owned = None; self.mode = 3; self.state = 0
 
     def emergency_stop(self):
         self.abort.set()
@@ -306,7 +331,19 @@ def create_ros_backend(settings):
         def __init__(self, backend):
             self.backend = backend
             self.client_creation_lock = threading.Lock()
+            self.power_session = None
             super().__init__(readonly=settings.read_only)
+            from .power_session import RetainedPowerSession
+            self.power_session = RetainedPowerSession(self)
+
+        def write_session(self, part):
+            if self.power_session is not None and self.power_session.enabled:
+                return self.power_session.write_watchdog()
+            return super().write_session(part)
+
+        def power_on(self, key):
+            if self.power_session.enabled: return self.power_session.power_on(key)
+            return super().power_on(key)
 
         def call(self, name, typ, timeout=5, accepted_codes=(0,), **kwargs):
             # STOP and cleanup remain available after cancellation. All other writes
@@ -326,10 +363,14 @@ def create_ros_backend(settings):
         def healthy(self):
             if self.owned is not None:
                 self.backend.check_abort()  # also gates the independent watchdog heartbeat
-            return super().healthy()
+            status = super().healthy()
+            if self.power_session is not None and self.power_session.enabled and self.power_session.parts and not self.backend.transition:
+                self.power_session.validate_status(status)
+            return status
 
         def guard(self, *args, **kwargs):
             self.backend.check_abort()
+            if self.power_session.enabled: return self.power_session.guard(*args, **kwargs)
             return super().guard(*args, **kwargs)
 
         def prepare_body(self, plan):
@@ -340,7 +381,9 @@ def create_ros_backend(settings):
 
         def power_off(self):
             self.backend.transition = True
-            try: return super().power_off()
+            try:
+                if self.power_session.enabled: return self.power_session.power_off()
+                return super().power_off()
             finally: self.backend.transition = False
 
     class RosBackend(BaseBackend):
@@ -379,6 +422,15 @@ def create_ros_backend(settings):
         @property
         def owned(self):
             return self.robot.owned
+
+        @property
+        def owned_parts(self):
+            session = self.robot.power_session
+            return set(session.parts) if session.enabled else ({self.owned} if self.owned is not None else set())
+
+        def configure_power_policy(self, policy):
+            self.robot.power_session.configure(policy)
+            self.power_policy = policy
 
         def _encode_images(self):
             import cv2
@@ -425,8 +477,9 @@ def create_ros_backend(settings):
                     if watchdog['started'] and not watchdog['alive']:
                         raise RuntimeError('独立看门狗已退出；请重启机器人端 8000 控制服务后重新接管')
                     if self.owned is not None and not self.transition:
-                        part = PARTS[self.owned]
-                        if status.powered_mask != part.mask or status.robot_mode != part.mode or status.profile != 1:
+                        mask = sum(PARTS[key].mask for key in self.owned_parts)
+                        mode = 3 if robot.power_session.enabled else PARTS[self.owned].mode
+                        if status.powered_mask != mask or status.robot_mode != mode or status.profile != 1:
                             raise RuntimeError('会话上电分区/模式已被外部更改')
                 except Exception as exc: healthy, error = False, str(exc)
                 parts = {}
@@ -461,8 +514,12 @@ def create_ros_backend(settings):
 
         def move(self, key, axis, delta, speed, max_step):
             self.check_abort()
-            self.robot.move(key, axis, f'{delta:+.10f}', speed, max_step, motion_timeout=900)
-            return {'actual_deg': self.robot.angles(key), 'simulated': False}
+            session = self.robot.power_session
+            if session.enabled: session.hold_positions = {p: self.robot.angles(p) for p in PARTS if p != key}
+            try:
+                self.robot.move(key, axis, f'{delta:+.10f}', speed, max_step, motion_timeout=900)
+                return {'actual_deg': self.robot.angles(key), 'simulated': False}
+            finally: session.hold_positions = None
 
         def gripper_open(self, side, opening):
             self.check_abort()
@@ -545,6 +602,10 @@ def create_ros_backend(settings):
             self.waist.report = report
             self.waist.active = True
             self.robot.trace = []
+            # The existing COM-guarded lift owns an exclusive BodyOnly session.
+            # _prepare_partition(None) already confirmed all retained groups off.
+            session = self.robot.power_session; retained = session.enabled
+            session.enabled = False
             try:
                 self.robot.lift(plan, self.waist.model, lower, upper, speed, report,
                                 segment_timeout=max(90, 90*.01/speed))
@@ -554,6 +615,8 @@ def create_ros_backend(settings):
                 report['error'] = str(exc)
                 raise
             finally:
+                try: session.resume_after_exclusive(retained)
+                except Exception as exc: report['watchdog_record_error'] = str(exc)
                 self.waist.active = False
                 self.waist.last_lift_cm = report.get('lift_after_power_off_m', report.get('measured_lift_m', 0))*100
                 report['recorded_at_unix'] = time.time()

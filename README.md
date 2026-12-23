@@ -27,7 +27,7 @@
 | 目录或文件 | 主要功能与修改入口 |
 | --- | --- |
 | `robot_demo/` | 主要应用：FastAPI 控制服务、HTML 控制台、Python client、标定工作台及部署脚本 |
-| `robot_demo/server/` | 8000 后端。`app.py` 定义 API；`backends.py` 接 ROS/mock；`control.py` 管租约、心跳和动作；`waist.py` 做抬升；`endpoint.py` 做末端 IK；`arm_reset.py` 做手臂准备位分段复位；`perception.py` 做 RGB-D 选点；`gripper.py` 计算夹爪参考点 |
+| `robot_demo/server/` | 8000 后端。`app.py` 定义 API；`backends.py` 接 ROS/mock；`control.py` 管租约、心跳和动作；`power_session.py` 管多分区保持上电与清理；`waist.py` 做抬升；`endpoint.py` 做末端 IK；`arm_reset.py` 做手臂准备位分段复位；`perception.py` 做 RGB-D 选点；`gripper.py` 计算夹爪参考点 |
 | `robot_demo/static/` | 8000 网页。`index.html` 为页面；`app.js` 为状态/关节控制；`spatial.js` 为感知、末端与夹爪对比；CSS 为样式 |
 | `robot_demo/client/receiver.py` | Python HTTP/WebSocket 客户端；命令行默认只接收状态和保存三路 JPEG |
 | `robot_demo/calibration/` | 独立 8001 服务。`sources.py` 取图像/反馈；`engine.py` 管会话和求解；`core.py` 做数值计算；`automation.py` 自动运动采集；`server.py` 定义 API；`web/` 为页面 |
@@ -264,11 +264,11 @@ journalctl --user -u inex-f1-tunnel.service -n 30 --no-pager
 新版控制台把夹爪、22 轴状态/点动和腰部抬升收进左侧可滚动控制栏；工作区显式切换**关节控制 / 末端控制**，底部为运行日志。完整按钮说明、分区切换规则和排障见 [控制台操作说明](robot_demo/CONSOLE_GUIDE.md)。本版于 2026-12-22 部署到有线机器人 8000，完成真实图像、状态和不运动 SDK IK 联调；实机分区切换与运动验收仍待现场验证。
 
 1. 等反馈正常，点击顶部“接管控制”。取得租约本身不上电；操作时按需准备目标分区。
-2. 关节模式中设置 1～10° 步长（默认 1°）和速度，直接点击左侧对应关节 `− / ＋`。不需要再点分区上电；换分区会先确认本服务持有的原分区下电，再给目标分区上电。
+2. 关节模式中设置 1～10° 步长（默认 1°）和速度，直接点击左侧对应关节 `− / ＋`。新版网页按需追加上电、保留已有分区；左右臂切换不再反复上下电。可选“双臂上电准备”一次准备两臂电源，不发送运动，两侧显示已上电。
 3. 等当前动作完成再操作，不排队。末端模式仍显示全部关节状态，点动按钮禁用，切回关节模式可调整。
 4. 结束点击同一按钮“已接管·释放控制”，或使用“停止并下电”，观察清理与实际上电反馈。
 
-同一时刻仍只允许一个分区，外部上电、超限、反馈/模式/看门狗异常及下电未确认会阻止动作。网页每秒续约，默认租约 5 秒；切后台/离开主动释放。故障后可能需要排障并重新接管。旧 API 客户端默认仍需要显式分区上电，见 `automatic_power` 字段说明。
+支持多个分区同时保持上电，仍按当前 ROS 驱动全局 BUSY 的约束逐条执行 PTP/IK；遥操的双臂 ServoJ 属于另一执行通道。外部上电、超限、反馈/模式/看门狗异常及下电未确认会阻止动作。网页每秒续约，默认租约 5 秒；切后台/离开主动释放并清理所有会话分区。旧 API 缺省保留单分区策略；新网页发送 `automatic_power:true,power_policy:"retain"`。详细原因、状态字段及停止清理见 [多分区电源与双臂控制](robot_demo/POWER_SESSION.md)。
 
 ### 4.2 夹爪与腰腿整体抬升
 

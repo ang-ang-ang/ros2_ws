@@ -502,19 +502,22 @@ def run_watchdog(fd, directory):
             if time.monotonic() - last > 2.5:
                 break
         state = json.loads((directory / 'session.json').read_text())
-        if state['group'] is not None:
-            for attempt in range(2):
-                for name, typ, fields in [('stop_motion', 'StopMotion', {}), ('power_change', 'PowerChange', {'power_on': False, 'group': state['group']})]:
-                    cls = get_service('inex_ros2_interface/srv/' + typ)
-                    client = node.create_client(cls, '/inex/' + name)
-                    if client.wait_for_service(timeout_sec=2):
-                        req = cls.Request()
-                        for key, value in fields.items():
-                            setattr(req, key, value)
-                        future = client.call_async(req)
-                        rclpy.spin_until_future_complete(node, future, timeout_sec=3)
-                        print('watchdog', attempt, name, str(future.result()) if future.done() else 'timeout', flush=True)
-                    node.destroy_client(client)
+        try:
+            from .joint_control_core import cleanup_watchdog_groups
+        except ImportError:
+            from joint_control_core import cleanup_watchdog_groups
+        def request_once(name, typ, fields, attempt):
+            cls = get_service('inex_ros2_interface/srv/' + typ)
+            client = node.create_client(cls, '/inex/' + name)
+            try:
+                if not client.wait_for_service(timeout_sec=2): raise RuntimeError('service unavailable')
+                req = cls.Request()
+                for key, value in fields.items(): setattr(req, key, value)
+                future = client.call_async(req)
+                rclpy.spin_until_future_complete(node, future, timeout_sec=3)
+                print('watchdog', attempt, name, fields, str(future.result()) if future.done() else 'timeout', flush=True)
+            finally: node.destroy_client(client)
+        for error in cleanup_watchdog_groups(state, request_once): print('watchdog cleanup error:', error, flush=True)
     finally:
         os.close(fd)
         node.destroy_node()
