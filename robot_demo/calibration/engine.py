@@ -20,6 +20,7 @@ from .core import (Board, RobotModel, angle, camera_matrix, detect, depth_plane,
                    solve_handeye, solve_intrinsics, stationary_joint_sample)
 from .sources import CAMERAS
 from .guidance import assessment, current_guidance, setup_blockers, view_metrics
+from .rgbd import collect_pair, preview as depth_preview, EXPORT_README
 
 
 class Config(BaseModel):
@@ -35,6 +36,8 @@ class Config(BaseModel):
     depth_scale_m: float | None = Field(default=None,ge=1e-6,le=.01)
     depth_scale_confirmed: bool=False
     depth_reference_confirmed: bool=False
+    record_depth: bool=True
+    rgbd_max_skew_ms: float=Field(default=80,ge=1,le=200)
 
     @model_validator(mode='after')
     def validate_setup(self):
@@ -95,6 +98,10 @@ class Engine:
             s=copy.deepcopy(self._session(ident));r=s.get('result')
             if r:r['stale']=r['revision']!=s['revision']
             s['counts']={role:sum(x['role']==role for x in s['samples']) for role in ('train','validation','excluded')}
+            pairs=[x['rgbd'] for x in s['samples'] if x.get('rgbd')]
+            s['rgbd_summary']={'paired':len(pairs),'total':len(s['samples']),
+                               'cross_validation_ready':sum(p['cross_validation_ready'] for p in pairs),
+                               'max_skew_ms':max((p['pairing']['skew_ms'] for p in pairs),default=None)}
         s['assessment']=self.assess(s)
         return s
 
@@ -164,6 +171,10 @@ class Engine:
         frame=frame if frame is not None else self.source.frame(config.camera,config.board,stream)
         from .sources import validate_frame
         validate_frame(frame)
+        depth=None;rgbd=None
+        # Missing fields identify historical RGB-only sessions; never invent depth.
+        if config.mode!='depth' and s['config'].get('record_depth',False):
+            depth,rgbd=collect_pair(self.source,config.camera,frame,config.board,config.rgbd_max_skew_ms)
         if not self._same_camera(s['camera_info'],frame.info):raise ValueError('相机分辨率/内参/光学系已变化，请新建会话')
         entry={'id':uuid4().hex,'created':time.time(),'role':request.role,'reverse':request.reverse,
                'image_stamp':frame.stamp,'frame_sequence':frame.sequence,'camera_info':frame.info,
@@ -203,15 +214,41 @@ class Engine:
                     if np.linalg.norm(A[:3,3]-B[:3,3])<.002 and angle(A,B)<1:
                         raise ValueError('机器人姿态与已有样本太相似，请改变朝向后停稳采集')
             filename=entry['id']+'.png';entry['image_file']=filename
-            if not cv2.imwrite(str(self.directory/ident/filename),frame.image):raise ValueError('原始 PNG 保存失败')
             thumb=frame.image
             if thumb.dtype!=np.uint8:
                 thumb=cv2.normalize(thumb,None,0,255,cv2.NORM_MINMAX).astype(np.uint8)
                 thumb=cv2.applyColorMap(thumb,cv2.COLORMAP_TURBO)
             thumb=cv2.resize(thumb,(180,round(thumb.shape[0]*180/thumb.shape[1])))
-            cv2.imwrite(str(self.directory/ident/(entry['id']+'_thumb.jpg')),thumb)
-            live['samples'].append(entry);live['revision']+=1;self._save(live)
+            images={filename:frame.image,entry['id']+'_thumb.jpg':thumb};documents={}
+            if rgbd:
+                suffix='.png' if depth.encoding=='16UC1' else '.npy'
+                name='depth/'+entry['id']+suffix;metadata_file='depth/'+entry['id']+'.json'
+                rgbd['color']['image_file']=filename
+                rgbd['depth'].update(image_file=name,metadata_file=metadata_file)
+                entry['rgbd']=rgbd;images[name]=depth.image;documents[metadata_file]=rgbd
+            self._commit_sample(ident,live,entry,images,documents)
         return self.detail(ident)
+
+    def _commit_sample(self,ident,live,entry,images,documents):
+        """Publish the session only after every original and metadata file exists."""
+        written=[];temporaries=[]
+        try:
+            for name,image in images.items():
+                path=self.directory/ident/name;path.parent.mkdir(parents=True,exist_ok=True)
+                temp=path.with_name(path.stem+'.tmp'+path.suffix);temporaries.append(temp)
+                if path.suffix=='.npy':
+                    with temp.open('wb') as f:np.save(f,image,allow_pickle=False)
+                elif not cv2.imwrite(str(temp),image):raise ValueError('原始图像保存失败：'+name)
+                temp.replace(path);written.append(path)
+            for name,document in documents.items():
+                path=self.directory/ident/name;temporaries.append(path.with_suffix('.tmp'))
+                atomic(path,document);written.append(path)
+            updated=copy.deepcopy(live);updated['samples'].append(entry);updated['revision']+=1
+            temporaries.append((self.directory/ident/'session.json').with_suffix('.tmp'))
+            self._save(updated);self.sessions[ident]=updated
+        except Exception:
+            for path in written+temporaries:path.unlink(missing_ok=True)
+            raise
 
     def change_sample(self,ident,sample_id,role=None,reverse=None):
         with self.lock:
@@ -304,11 +341,40 @@ class Engine:
             path=self.directory/ident/sample['image_file']
         return path
 
+    def depth_image(self,ident,sample_id):
+        with self.lock:
+            s=self._session(ident);sample=next((x for x in s['samples'] if x['id']==sample_id),None)
+            if not sample:raise ValueError('样本不存在')
+            if not sample.get('rgbd'):raise ValueError('此历史样本没有配对深度，无法补回采集时的深度图')
+            return self.directory/ident/sample['rgbd']['depth']['image_file']
+
+    def depth_preview(self,ident,sample_id):
+        path=self.depth_image(ident,sample_id)
+        image=np.load(path,allow_pickle=False) if path.suffix=='.npy' else cv2.imread(str(path),cv2.IMREAD_UNCHANGED)
+        if image is None:raise ValueError('配对深度文件无法读取')
+        ok,encoded=cv2.imencode('.png',depth_preview(image))
+        if not ok:raise ValueError('深度预览编码失败')
+        return encoded.tobytes()
+
     def export(self,ident):
         s=self.detail(ident);buffer=io.BytesIO()
         with ZipFile(buffer,'w',ZIP_DEFLATED) as archive:
             archive.writestr('session.json',json.dumps(s,ensure_ascii=False,indent=2,allow_nan=False))
             for sample in s['samples']:archive.write(self.directory/ident/sample['image_file'],'images/'+sample['image_file'])
+            manifest=[]
+            for sample in s['samples']:
+                rgbd=sample.get('rgbd')
+                if not rgbd:continue
+                depth=rgbd['depth']
+                for name in (depth['image_file'],depth['metadata_file']):archive.write(self.directory/ident/name,name)
+                manifest.append({'sample_id':sample['id'],'role':sample['role'],
+                                 'color_file':'images/'+sample['image_file'],
+                                 'depth_file':depth['image_file'],'metadata_file':depth['metadata_file'],
+                                 'skew_ms':rgbd['pairing']['skew_ms'],
+                                 'cross_validation_ready':rgbd['cross_validation_ready']})
+            archive.writestr('rgbd_manifest.json',json.dumps({'schema_version':1,'pairs':manifest,
+                'rgbd_summary':s['rgbd_summary']},ensure_ascii=False,indent=2,allow_nan=False))
+            archive.writestr('RGBD_README.txt',EXPORT_README)
             for result in (self.directory/ident).glob('result_*.json'):archive.write(result,'results/'+result.name)
             for report in (self.directory/ident).glob('automation_*.json'):archive.write(report,'automation/'+report.name)
             archive.writestr('data_quality.json',json.dumps(s['assessment'],ensure_ascii=False,indent=2,allow_nan=False))

@@ -1,0 +1,48 @@
+parent_frame: Head_link
+child_optical_frame: head_color_optical_frame
+point_convention: p_G = G_T_C @ p_C
+G_T_C:
+- - -0.006625402306949112
+  - -0.433359577671427
+  - 0.9011967490424667
+  - 0.11162319439531952
+- - -0.99996651241874
+  - 0.007200719649778339
+  - -0.0038889172820660086
+  - 0.02580082867554628
+- - -0.004803965588190872
+  - -0.901192335784635
+  - -0.43339277317193536
+  - 0.1178724659004631
+- - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+translation_m:
+- 0.11162319439531952
+- 0.02580082867554628
+- 0.1178724659004631
+quaternion_xyzw:
+- -0.595727842897914
+- 0.6015020563407627
+- -0.37617546088402554
+- 0.3765576131785456
+status: candidate_pass
+stale: false
+publish_directly: false
+backend: ros
+serial: CPBJ463000B6
+session_id: b72d3682cdc9483ea8a8753dabec7471
+robot_model_sha256: cc0749db39910dc37f5b37788b9bf6c7c682e056096fa7ddf6c2b3e8631d2c96
+kinematics:
+  urdf_sha256: dce05790637376a243d65b32725e8fd2583f9cd0888b4f15ffa1d18f1025f322
+  model_sha256: cc0749db39910dc37f5b37788b9bf6c7c682e056096fa7ddf6c2b3e8631d2c96
+  profile_id: f1_head_j3_sign_v1
+  joint_signs:
+    head_joint_1: 1
+    head_joint_2: 1
+    head_joint_3: -1
+  convention: q_urdf = joint_sign * q_feedback_rad; unlisted joints use +1
+  scope: calibration_fk_only
+derived_from: null
+note: 需按现有相机内部 TF 换算安装桥接；禁止重复给 optical child 指定父帧

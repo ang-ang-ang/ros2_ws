@@ -1,0 +1,371 @@
+{
+  "pixel_prediction": {
+    "training": {
+      "median_px": 1.2455162583829948,
+      "max_px": 2.474493607663213,
+      "all_in_front": true,
+      "per_view": [
+        {
+          "id": "d56f44399505444187fa6b487ae259db",
+          "predicted_board_rms_px": 0.6497031387692419,
+          "in_front": true
+        },
+        {
+          "id": "eab9955dc44a4a7687069fa27749e923",
+          "predicted_board_rms_px": 0.8973313008506923,
+          "in_front": true
+        },
+        {
+          "id": "1d8bd71ca7284d11bb19862577dfd23f",
+          "predicted_board_rms_px": 1.258567478207198,
+          "in_front": true
+        },
+        {
+          "id": "51495fbb41e14d6386841cc24e767687",
+          "predicted_board_rms_px": 0.5508778939242479,
+          "in_front": true
+        },
+        {
+          "id": "19267611f164479c8269616fe3a656f3",
+          "predicted_board_rms_px": 1.2629484757588358,
+          "in_front": true
+        },
+        {
+          "id": "515489a03a344d40beda925144f8ccbe",
+          "predicted_board_rms_px": 1.5392316200222718,
+          "in_front": true
+        },
+        {
+          "id": "3f22114cf2054d6389d34cba22162def",
+          "predicted_board_rms_px": 0.5754345321323475,
+          "in_front": true
+        },
+        {
+          "id": "f922e7de97ff4755be8ab8c07832d800",
+          "predicted_board_rms_px": 1.106452479617044,
+          "in_front": true
+        },
+        {
+          "id": "40f29cdf69b342a4a06b5e164491eafb",
+          "predicted_board_rms_px": 0.8235078049270023,
+          "in_front": true
+        },
+        {
+          "id": "2355fefb626649e5985ed75e90b4b041",
+          "predicted_board_rms_px": 1.0233215189390499,
+          "in_front": true
+        },
+        {
+          "id": "64f5d9d22c16473891c5b4e86cd3adfa",
+          "predicted_board_rms_px": 0.9153251842525852,
+          "in_front": true
+        },
+        {
+          "id": "70c0e7806c4b40d085b68ba8e307e083",
+          "predicted_board_rms_px": 2.474493607663213,
+          "in_front": true
+        },
+        {
+          "id": "53c59263df1e40b5b46a2341cf49ae97",
+          "predicted_board_rms_px": 1.5542851776228097,
+          "in_front": true
+        },
+        {
+          "id": "0677b01f4dbd402ca32f46be400aa75d",
+          "predicted_board_rms_px": 2.429207902881421,
+          "in_front": true
+        },
+        {
+          "id": "5f2caef105af49b9b72ba14db7360850",
+          "predicted_board_rms_px": 1.3895767144575768,
+          "in_front": true
+        },
+        {
+          "id": "03920749c384456a97620a859ed67f9f",
+          "predicted_board_rms_px": 1.3555557351411245,
+          "in_front": true
+        },
+        {
+          "id": "3d6c6bf1525f4296b90511fbda0f4b65",
+          "predicted_board_rms_px": 1.3970262533840496,
+          "in_front": true
+        },
+        {
+          "id": "4f2f6cdb1bfe4b0ba94c8163eb68ef65",
+          "predicted_board_rms_px": 0.9784630858843852,
+          "in_front": true
+        },
+        {
+          "id": "3013e08d75e64f5aa294ad8471429cb5",
+          "predicted_board_rms_px": 0.92063083560938,
+          "in_front": true
+        },
+        {
+          "id": "54392387e90344e98f8c31f5f650b6b5",
+          "predicted_board_rms_px": 2.2374878732034063,
+          "in_front": true
+        },
+        {
+          "id": "e6b31f38553243d2a8ba574b89ce0c2e",
+          "predicted_board_rms_px": 1.350913928780346,
+          "in_front": true
+        },
+        {
+          "id": "8a7749eeaca14b50ab9992fec9839e4e",
+          "predicted_board_rms_px": 0.5182369183924247,
+          "in_front": true
+        },
+        {
+          "id": "af972b7b63c84da78c0c204e19fa56ab",
+          "predicted_board_rms_px": 1.2324650385587914,
+          "in_front": true
+        },
+        {
+          "id": "2bffa6d42cdb4ea59c197ba081e5fcf6",
+          "predicted_board_rms_px": 1.6071535023241899,
+          "in_front": true
+        }
+      ],
+      "reference": "使用训练集拟合的安装外参和固定棋盘位置预测，验证图不参与拟合"
+    },
+    "validation": {
+      "median_px": 0.9759486803386404,
+      "max_px": 1.2706102361342306,
+      "all_in_front": true,
+      "per_view": [
+        {
+          "id": "588013c83ea94ecfbd649296f8946028",
+          "predicted_board_rms_px": 1.079458891579586,
+          "in_front": true
+        },
+        {
+          "id": "ccbfcc189a7646e4a981ece6c18c269b",
+          "predicted_board_rms_px": 0.9953401991374918,
+          "in_front": true
+        },
+        {
+          "id": "f664c8e16a404e76b90a5bf6ca86aa6c",
+          "predicted_board_rms_px": 1.2706102361342306,
+          "in_front": true
+        },
+        {
+          "id": "f8d342f718184b0890a2bced3f6326d7",
+          "predicted_board_rms_px": 0.956557161539789,
+          "in_front": true
+        },
+        {
+          "id": "ca2bbf3e6ad74853a9ea9238746b85d2",
+          "predicted_board_rms_px": 0.8593925017368258,
+          "in_front": true
+        },
+        {
+          "id": "f46db09cb6a5420492f28aa46f15bbc2",
+          "predicted_board_rms_px": 0.6153532040433457,
+          "in_front": true
+        }
+      ],
+      "reference": "使用训练集拟合的安装外参和固定棋盘位置预测，验证图不参与拟合"
+    }
+  },
+  "method_comparison": [
+    {
+      "method": "park",
+      "valid": true,
+      "G_T_C": [
+        [
+          -0.006625402306949112,
+          -0.433359577671427,
+          0.9011967490424667,
+          0.11162319439531952
+        ],
+        [
+          -0.99996651241874,
+          0.007200719649778339,
+          -0.0038889172820660086,
+          0.02580082867554628
+        ],
+        [
+          -0.004803965588190872,
+          -0.901192335784635,
+          -0.43339277317193536,
+          0.1178724659004631
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "translation_mm": 0.0,
+      "rotation_deg": 0.0
+    },
+    {
+      "method": "tsai",
+      "valid": true,
+      "G_T_C": [
+        [
+          -0.007446237859949134,
+          -0.43240380460390093,
+          0.9016493239091373,
+          0.11159801047685707
+        ],
+        [
+          -0.9999630622814655,
+          0.007090601675106001,
+          -0.004857719687155979,
+          0.02571804141014876
+        ],
+        [
+          -0.004292739732042838,
+          -0.9016521907764414,
+          -0.4324406309005162,
+          0.11796230103520713
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "translation_mm": 0.12473296475110969,
+      "rotation_deg": 0.08225693929208432
+    },
+    {
+      "method": "horaud",
+      "valid": true,
+      "G_T_C": [
+        [
+          -0.006621464714246047,
+          -0.43336139897812215,
+          0.9011959021659837,
+          0.11162318722181926
+        ],
+        [
+          -0.9999665247222452,
+          0.007201604770991213,
+          -0.0038841116920522176,
+          0.02580120016596292
+        ],
+        [
+          -0.0048068326319805335,
+          -0.901191452891363,
+          -0.43339457725679975,
+          0.11787231944812766
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "translation_mm": 0.00039938061459882644,
+      "rotation_deg": 0.0003022873506574652
+    }
+  ],
+  "method_consensus": {
+    "successful": 3,
+    "attempted": 3,
+    "max_translation_mm": 0.12473296475110969,
+    "max_rotation_deg": 0.08225693929208432
+  },
+  "thresholds": {
+    "method_or_subset_translation_mm": 10,
+    "method_or_subset_rotation_deg": 2,
+    "minimum_valid_methods": 2,
+    "require_all_subsets_valid": true
+  },
+  "training_subset_stability": {
+    "successful": 8,
+    "attempted": 8,
+    "max_translation_mm": 1.4686262674941153,
+    "max_rotation_deg": 0.037555660435954374,
+    "fits": [
+      {
+        "fold": 0,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 0.3348263228648727,
+        "rotation_deg": 0.034489576099998163
+      },
+      {
+        "fold": 1,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 0.39947725002821627,
+        "rotation_deg": 0.037555660435954374
+      },
+      {
+        "fold": 2,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 0.33104413598735727,
+        "rotation_deg": 0.022071341494383084
+      },
+      {
+        "fold": 3,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 0.6287628990999545,
+        "rotation_deg": 0.0308917127546729
+      },
+      {
+        "fold": 4,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 0.5979137623818477,
+        "rotation_deg": 0.027115569637130816
+      },
+      {
+        "fold": 5,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 0.45577577174381917,
+        "rotation_deg": 0.03746866524163815
+      },
+      {
+        "fold": 6,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 1.4686262674941153,
+        "rotation_deg": 0.02881904539663908
+      },
+      {
+        "fold": 7,
+        "training_count": 21,
+        "valid": true,
+        "translation_mm": 0.3802718056799112,
+        "rotation_deg": 0.02809727990573487
+      }
+    ],
+    "is_confidence_interval": false
+  },
+  "relative_motion_residual": {
+    "training": {
+      "pairs_checked": 276,
+      "pairs_total": 276,
+      "rms_translation_mm": 2.672237221413536,
+      "max_rotation_deg": 0.34225463697614605
+    },
+    "validation": {
+      "pairs_checked": 15,
+      "pairs_total": 15,
+      "rms_translation_mm": 2.8801816379213525,
+      "max_rotation_deg": 0.3253434681303297
+    }
+  },
+  "warnings": [],
+  "review_required": false,
+  "note": "算法一致性/子集稳定性不能证明绝对精度。独立验证不参与外参或棋盘参考拟合；不自动删样本。",
+  "session_id": "b72d3682cdc9483ea8a8753dabec7471",
+  "result_revision": 38,
+  "data_revision": 38,
+  "stale": false,
+  "status": "candidate_pass",
+  "backend": "ros",
+  "camera": "head",
+  "serial": "CPBJ463000B6",
+  "mount_frame": "Head_link"
+}

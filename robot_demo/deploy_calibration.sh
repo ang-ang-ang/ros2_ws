@@ -75,7 +75,9 @@ with tarfile.open('/tmp/inex_calibration_update.tar.gz') as archive:
     members=[m for m in archive.getmembers() if m.isfile()]
     files=[m.name for m in members]
     assert all(not Path(f).is_absolute() and '..' not in Path(f).parts for f in files)
-    assert 'robot_demo/calibration/guidance.py' in files and 'robot_demo/calibration/handeye_quality.py' in files
+    assert {'robot_demo/calibration/guidance.py','robot_demo/calibration/handeye_quality.py',
+            'robot_demo/calibration/rgbd.py','robot_demo/calibration/web/rgbd.js',
+            'robot_demo/calibration/adaptive.py','robot_demo/calibration/web/adaptive.js'}<=set(files)
     profile='robot_demo/calibration/profiles/f1_head.yaml'
     if (root/profile).exists():
         assert hashlib.sha256(archive.extractfile(profile).read()).hexdigest()==digest(root/profile),'现有标定 FK 映射与待部署版本不一致，请先核对'
@@ -106,7 +108,7 @@ def start(require_features):
             health=read('/healthz');status=read('/api/status')
             if health['ok'] and health['backend']=='ros' and all(v['available'] for v in status['cameras'].values()):
                 if require_features:
-                    assert {'teleop_collection_guidance','handeye_quality_review'}<=set(health.get('features',[])),'新版功能标记缺失'
+                    assert {'teleop_collection_guidance','handeye_quality_review','paired_raw_depth_capture','adaptive_visual_coverage'}<=set(health.get('features',[])),'新版功能标记缺失'
                     assert status['model_sha256'] and not status['automation']['running']
                 return process,health,status
         except (OSError,ValueError):pass

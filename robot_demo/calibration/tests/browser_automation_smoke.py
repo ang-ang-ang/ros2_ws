@@ -17,7 +17,7 @@ def main():
         page.fill('#name','自动标定浏览器 · 左腕 MOCK');page.select_option('#camera','wrist_b');page.select_option('#mode','handeye');page.check('#fixed');page.check('#serial-confirmed');page.click('#create');page.wait_for_function('active?.id')
         assert page.locator('#mount').input_value()=='left'
         assert [e.input_value() for e in page.locator('#auto-axes input').all()]==['5','6','7']
-        page.select_option('#auto-action','handeye');page.fill('#auto-settle','0.6');page.click('#auto-preview');page.wait_for_function('autoPlan?.id',timeout=20000)
+        page.select_option('#auto-strategy','fixed');page.select_option('#auto-action','handeye');page.fill('#auto-settle','0.6');page.click('#auto-preview');page.wait_for_function('autoPlan?.id',timeout=20000)
         assert page.locator('#auto-pose-table tr').count()==31
         assert page.locator('#auto-start').is_disabled()
         assert not ctx.request.get(args.url+'/api/automation').json()['running']

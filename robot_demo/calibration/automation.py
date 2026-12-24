@@ -27,12 +27,14 @@ TERMINAL = {'completed', 'needs_review', 'failed', 'cancelled'}
 class Sweep(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
     axes: list[int] = Field(min_length=2, max_length=3)
-    amplitude_deg: float = Field(default=12, ge=2, le=20)
+    strategy: Literal['fixed','adaptive']='fixed'
+    grid_size: Literal[3,4]=3
+    amplitude_deg: float = Field(default=12, ge=2, le=45)
     step_deg: float = Field(default=2, ge=.5, le=5)
-    speed_scale: float = Field(default=.01, ge=.005, le=.02)
+    speed_scale: float = Field(default=.01, ge=.005, le=.05)
     training: int = Field(default=24, ge=12, le=48)
     validation: int = Field(default=6, ge=3, le=12)
-    settle_seconds: float = Field(default=.8, ge=.6, le=3)
+    settle_seconds: float = Field(default=.8, ge=.4, le=3)
     action: Literal['fit_intrinsics', 'validate_intrinsics', 'handeye'] = 'handeye'
     method: Literal['park', 'tsai', 'horaud'] = 'park'
     reverse: bool = False
@@ -42,6 +44,7 @@ class Sweep(BaseModel):
     def unique_axes(self):
         if len(set(self.axes)) != len(self.axes) or any(type(i) is not int for i in self.axes):
             raise ValueError('请选择 2～3 个不同关节轴')
+        if self.strategy=='fixed' and self.amplitude_deg>20:raise ValueError('固定扫描幅度不能超过 20°')
         return self
 
 
@@ -234,6 +237,9 @@ class MockMotion:
             if self.power != body['part']: raise RuntimeError('模拟分区未上电')
             await asyncio.sleep(.002); guard()
             self.parts[body['part']]['degrees'][body['axis']-1] += body['delta_deg']
+            if getattr(self.source,'adaptive_scene',None):
+                from .adaptive import synthetic_mount
+                self.source.update_adaptive_mount(synthetic_mount(self.parts[body['part']]['degrees']))
         elif kind == 'power-off': self.power = None
     async def release(self): self.power = None; self.lease = None
     async def close(self): pass
@@ -262,6 +268,7 @@ class Automation:
 
     def status(self):
         return {'running': self.running, 'run': copy.deepcopy(self.run),
+                'strategies':['fixed','adaptive'],'max_speed_scale':.05,
                 'supported': ['head', 'wrist_a', 'wrist_b'], 'default_axes': {'head': [1,2,3], 'wrist_a': [5,6,7], 'wrist_b': [5,6,7]}}
 
     def guard(self):
@@ -269,8 +276,8 @@ class Automation:
         if time.monotonic() > self.browser_deadline: raise Interrupted('标定页心跳超时，停止并释放控制')
         if self.run and time.time()-self.run['created'] > 3600: raise Interrupted('自动流程超过 60 分钟，停止')
 
-    async def visual(self, session, previous=None):
-        frame = await asyncio.to_thread(self.source.frame, session['config']['camera'], Board.model_validate(session['config']['board']))
+    async def visual(self, session, previous=None,frame=None):
+        frame = frame if frame is not None else await asyncio.to_thread(self.source.frame, session['config']['camera'], Board.model_validate(session['config']['board']))
         corners, quality = await asyncio.to_thread(detect, frame.image, Board.model_validate(session['config']['board']))
         if corners is None or quality['blur_score'] < 30 or quality['area_fraction'] < .008:
             raise ValueError('完整棋盘丢失或图像质量不足，停止剩余轨迹；已采样本保留')
@@ -296,13 +303,17 @@ class Automation:
         frame, corners, _ = await self.visual(s)
         joint, sync = stationary_joint_sample(self.source.joints(), frame.stamp)
         if not self.engine._same_camera(s['camera_info'], frame.info): raise ValueError('相机信息已变化，请新建会话')
-        trajectory = build_trajectory(state, s['config']['camera'], spec, self.engine.model, joint['positions'])
+        if spec.strategy=='adaptive':
+            from .adaptive import prepare
+            if spec.reverse:corners=corners[::-1].copy()
+            trajectory=await asyncio.to_thread(prepare,self.engine,s,state,joint['positions'],frame,corners,spec)
+        else:trajectory = build_trajectory(state, s['config']['camera'], spec, self.engine.model, joint['positions'])
         for key, p in state['parts'].items():
             if key not in ('h','r','l','b'): continue
             prefix = {'h':'head','r':'right','l':'left','b':'body'}[key]
             if self.source.backend == 'ros' and max(abs(math.degrees(joint['positions'][prefix+'_'+str(i+1)])-value) for i,value in enumerate(p['degrees'])) > .3:
                 raise ValueError('控制服务与图像匹配反馈不一致，请等停稳后重新预览')
-        if spec.reverse: corners = corners[::-1].copy()
+        if spec.reverse and spec.strategy=='fixed': corners = corners[::-1].copy()
         plan = {'id': uuid4().hex, 'session_id': ident, 'revision': s['revision'], 'created': time.time(),
                 'expires': time.time()+300, 'backend': self.source.backend, 'camera': s['config']['camera'],
                 'spec': spec.model_dump(), 'trajectory': trajectory, 'initial_corners': corners.tolist(),
@@ -391,6 +402,9 @@ class Automation:
             await asyncio.sleep(.1)
 
     async def _execute(self, session, plan):
+        if plan['spec'].get('strategy')=='adaptive':
+            from .adaptive import execute
+            return await execute(self,session,plan)
         watch = None; acquired = False
         spec = Sweep.model_validate(plan['spec']); trajectory = plan['trajectory']; expected = copy.deepcopy(plan['all_origin_deg'])
         previous = plan['initial_corners']; step_index = 0

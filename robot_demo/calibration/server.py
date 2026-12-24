@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from .core import Board, detect, stationary_joint_sample
 from .engine import Capture, Config, Engine
 from .sources import CAMERAS, MockSource
+from .rgbd import collect_pair
 from .automation import Automation, Sweep
 
 WEB=Path(__file__).resolve().parent/'web'
@@ -104,7 +105,7 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
     app.mount('/static',StaticFiles(directory=WEB),name='static')
     @app.get('/healthz')
     async def health():return {'ok':True,'backend':app.state.source.backend,'hardware_access':'read_only_unless_auto_started','version':'1.1.0',
-                               'features':['teleop_collection_guidance','handeye_quality_review'],
+                               'features':['teleop_collection_guidance','handeye_quality_review','paired_raw_depth_capture','adaptive_visual_coverage'],
                                'manual_capture_hardware_access':'read_only'}
     @app.post('/api/session')
     async def login(body:Login,request:Request):
@@ -122,6 +123,11 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
                 cameras[key]={**spec,'available':True,'width':frame.info['width'],'height':frame.info['height'],
                               'frame_id':frame.frame_id,'age_ms':round((time.monotonic()-frame.received)*1000)}
             except ValueError as exc:cameras[key]={**spec,'available':False,'error':str(exc)}
+            try:
+                depth=await asyncio.to_thread(app.state.source.frame,key,None,'depth')
+                cameras[key]['depth']={'available':True,'width':depth.info['width'],'height':depth.info['height'],
+                                       'encoding':depth.encoding,'frame_id':depth.frame_id}
+            except ValueError as exc:cameras[key]['depth']={'available':False,'error':str(exc)}
         return {'backend':app.state.source.backend,'cameras':cameras,'hardware_access':'read_only_unless_auto_started',
                 'board_default':{'columns':8,'rows':5,'square_mm':100},'model_sha256':model.sha256 if model else None,
                 'kinematics':model.metadata() if model else None,
@@ -172,13 +178,21 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
                     else:raise ValueError('机器人模型未加载，不能匹配法兰位姿')
                 stability['ready']=True
             except ValueError as exc:stability={'ready':False,'error':str(exc)}
+            rgbd=None
+            if session and session['config'].get('record_depth',False):
+                try:
+                    _,evidence=collect_pair(app.state.source,camera,frame,board,session['config'].get('rgbd_max_skew_ms',80))
+                    rgbd={'ready':True,'pairing':evidence['pairing'],'warnings':evidence['warnings'],
+                          'cross_validation_ready':evidence['cross_validation_ready']}
+                except ValueError as exc:rgbd={'ready':False,'error':str(exc)}
+            guidance=app.state.engine.live_guidance(session,frame,corners,quality,stability,G) if session and session['config']['mode']=='handeye' else None
+            if guidance and rgbd and not rgbd['ready']:
+                guidance['capture_ready']=False;guidance['blockers'].append(rgbd['error'])
             ok,jpeg=cv2.imencode('.jpg',image,[cv2.IMWRITE_JPEG_QUALITY,85])
             if not ok:raise ValueError('预览编码失败')
             return {'image_base64':base64.b64encode(jpeg).decode(),'quality':quality,'stability':stability,
                     'frame_id':frame.frame_id,'stamp':frame.stamp,'sequence':frame.sequence,
-                    'camera_info':frame.info,'backend':app.state.source.backend,
-                    'guidance':app.state.engine.live_guidance(session,frame,corners,quality,stability,G)
-                        if session and session['config']['mode']=='handeye' else None}
+                    'camera_info':frame.info,'backend':app.state.source.backend,'rgbd':rgbd,'guidance':guidance}
         return await asyncio.to_thread(render)
     @app.get('/api/raw/{camera}.jpg',dependencies=api)
     async def raw(camera:Literal['head','wrist_a','wrist_b'],depth:bool=False):
@@ -224,6 +238,14 @@ def create_app(token,directory,source_factory=MockSource,model=None,control_url=
         return await asyncio.to_thread(app.state.engine.change_sample,ident,sample_id,body.role,body.reverse)
     @app.get('/api/sessions/{ident}/samples/{sample_id}.png',dependencies=api)
     async def sample(ident:str,sample_id:str):return FileResponse(app.state.engine.image(ident,sample_id),media_type='image/png')
+    @app.get('/api/sessions/{ident}/samples/{sample_id}/depth/raw',dependencies=api)
+    async def sample_depth(ident:str,sample_id:str):
+        path=app.state.engine.depth_image(ident,sample_id)
+        return FileResponse(path,media_type='image/png' if path.suffix=='.png' else 'application/octet-stream',filename=path.name)
+    @app.get('/api/sessions/{ident}/samples/{sample_id}/depth/preview.png',dependencies=api)
+    async def sample_depth_preview(ident:str,sample_id:str):
+        data=await asyncio.to_thread(app.state.engine.depth_preview,ident,sample_id)
+        return Response(data,media_type='image/png')
     @app.get('/api/sessions/{ident}/samples/{sample_id}/thumbnail.jpg',dependencies=api)
     async def thumbnail(ident:str,sample_id:str):
         original=app.state.engine.image(ident,sample_id)

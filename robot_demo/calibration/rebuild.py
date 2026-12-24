@@ -26,7 +26,8 @@ def rebuild_session(directory, ident, model, name):
     if original_urdf!=model.urdf_sha256:raise ValueError('源会话的 URDF 与当前不一致，不能只重算符号映射')
     if s['base_frame']!=model.base or s['mount_frame']!=model.groups[config.mount]['ee_frame']:
         raise ValueError('源会话参考坐标系与模型不一致')
-    config.name=name;Config.model_validate(config.model_dump())
+    config.name=name;config.record_depth=s['config'].get('record_depth',False)
+    Config.model_validate(config.model_dump())
     derived=copy.deepcopy(s);derived.update(id=uuid4().hex,config=config.model_dump(),created=time.time(),result=None,
         robot_model_sha256=model.sha256,kinematics=model.metadata())
     derived['derived_from']={'session_id':ident,'revision':s['revision'],
@@ -46,9 +47,16 @@ def rebuild_session(directory, ident, model, name):
         files.append(filename)
         thumb=entry['id']+'_thumb.jpg'
         if (source/thumb).is_file():files.append(thumb)
+        if entry.get('rgbd'):
+            depth=entry['rgbd']['depth'];prefix='depth/'+entry['id']
+            if depth['image_file'] not in (prefix+'.png',prefix+'.npy') or depth['metadata_file']!=prefix+'.json':
+                raise ValueError('原始深度文件名无效')
+            files.extend((depth['image_file'],depth['metadata_file']))
     target=directory/derived['id'];target.mkdir()
     try:
-        for filename in files:shutil.copy2(source/filename,target/filename)
+        for filename in files:
+            (target/filename).parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(source/filename,target/filename)
         atomic(target/'session.json',derived)
         if (source/'session.json').read_bytes()!=raw:raise ValueError('源会话在重建期间发生变化')
     except Exception:

@@ -58,6 +58,7 @@ class RosSource:
         from inex_ros2_interface.msg import RobotSystemStatus
         from diagnostic_msgs.msg import DiagnosticArray
         from rosidl_runtime_py.convert import message_to_ordereddict
+        from tf2_ros import Buffer, TransformListener
         self.ros=rclpy;rclpy.init(args=['--ros-args','--log-level','error'],signal_handler_options=SignalHandlerOptions.NO)
         self.depth_scales={'head':{'value':.001,'source':'当前 Orbbec 驱动将 getValueScale 后的深度发布为毫米，请核对安装版本'}}
         self.internal_extrinsics=[]
@@ -73,6 +74,8 @@ class RosSource:
             except (OSError,ValueError,subprocess.SubprocessError):pass
         self.node=rclpy.create_node('inex_camera_calibration_readonly')
         self.lock=threading.Lock();self.images={};self.infos={};self.history=deque(maxlen=500)
+        self.depth_history={};self.info_history={}
+        self.tf=Buffer();self.tf_listener=TransformListener(self.tf,self.node)
         self.status=None;self.diagnostic=None;self.last_joint_at=0.;self.subscriptions=[];self.sequence=0
         def stamp(msg):return msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
         for camera,spec in CAMERAS.items():
@@ -82,8 +85,11 @@ class RosSource:
                 def receive(msg,key=key,topic=topic):
                     with self.lock:
                         self.sequence+=1;self.images[key]=(msg,time.monotonic(),self.sequence,topic)
+                        if key[1]=='depth':self.depth_history.setdefault(key,deque(maxlen=16)).append(self.images[key])
                 def info(msg,key=key):
-                    with self.lock:self.infos[key]=(dict(message_to_ordereddict(msg)),time.monotonic(),stamp(msg))
+                    with self.lock:
+                        self.infos[key]=(dict(message_to_ordereddict(msg)),time.monotonic(),stamp(msg))
+                        self.info_history.setdefault(key,deque(maxlen=24)).append(self.infos[key])
                 self.subscriptions.append(self.node.create_subscription(Image,topic,receive,qos_profile_sensor_data))
                 self.subscriptions.append(self.node.create_subscription(CameraInfo,prefix+'/camera_info',info,qos_profile_sensor_data))
         def joints(msg):
@@ -109,6 +115,10 @@ class RosSource:
         with self.lock:
             item=self.images.get((camera,stream));info=self.infos.get((camera,stream))
         if not item or not info:raise ValueError('尚未收到 '+camera+' / '+stream+' 原始图像与 CameraInfo')
+        return self._decode_frame(item,info)
+
+    @staticmethod
+    def _decode_frame(item,info):
         msg,at,seq,topic=item;ci,ci_at,ci_stamp=info
         channels={'rgb8':3,'bgr8':3,'rgba8':4,'bgra8':4,'mono8':1,'16UC1':1,'32FC1':1}.get(msg.encoding)
         if channels is None:raise ValueError('不支持图像编码 '+msg.encoding)
@@ -123,6 +133,37 @@ class RosSource:
         f=Frame(image,copy.deepcopy(ci),msg.header.stamp.sec+msg.header.stamp.nanosec/1e9,at,ci_stamp,ci_at,
                 msg.header.frame_id,topic,seq,msg.encoding)
         validate_frame(f);return f
+
+    def paired_depth(self,camera,color,board=None,max_skew_ms=80):
+        """Select a real depth frame by acquisition stamp, never by callback order."""
+        key=(camera,'depth')
+        with self.lock:
+            items=list(self.depth_history.get(key,()))
+            infos=list(self.info_history.get(key,()))
+        if not items or not infos:raise ValueError('尚未收到可配对的原始深度图与 CameraInfo')
+        candidates=[item for item in items if time.monotonic()-item[1]<=.8]
+        if not candidates:raise ValueError('深度图已过期，未保存本次 RGB-D 样本')
+        item=min(candidates,key=lambda x:abs(x[0].header.stamp.sec+x[0].header.stamp.nanosec/1e9-color.stamp))
+        msg=item[0];stamp=msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
+        skew=abs(stamp-color.stamp)*1000
+        if skew>max_skew_ms+1e-3:raise ValueError(f'RGB—深度时间差 {skew:.1f} ms，要求 ≤{max_skew_ms:g} ms；未保存本次样本')
+        info=min(infos,key=lambda x:abs(x[2]-stamp))
+        return self._decode_frame(item,info)
+
+    def depth_registration(self,camera,color,depth):
+        """Read the fixed optical transform; no image alignment or parameter writes."""
+        try:
+            tf=self.tf.lookup_transform(color.frame_id,depth.frame_id,self.ros.time.Time()).transform
+            q=tf.rotation;t=tf.translation
+            T=homogeneous(Rotation.from_quat([q.x,q.y,q.z,q.w]).as_matrix(),[t.x,t.y,t.z])
+            return {'T_color_depth':T.tolist(),'source':'ROS TF: latest fixed internal optical transform'}
+        except Exception:
+            for item in self.internal_extrinsics:
+                if item['serial']==CAMERAS[camera]['serial']:
+                    return {'T_color_depth':homogeneous(np.array(item['R_row_major']).reshape(3,3),item['translation']).tolist(),
+                            'source':'librealsense factory depth→color, 640×480@15 profile',
+                            'profile_size':[640,480]}
+        return {'T_color_depth':None,'source':'unavailable'}
 
     def joints(self):
         import re
@@ -149,6 +190,7 @@ class MockSource:
 
     def advance(self):
         with self.lock:
+            self.adaptive_scene=None
             self.index+=1
             self.rvec=self.rng.uniform([-.55,-.55,-.45],[.55,.55,.45])
             self.z=float(self.rng.uniform(.48,.85))
@@ -159,10 +201,14 @@ class MockSource:
         board=board or Board(columns=8,rows=5,square_mm=100)
         width,height=640,480;k=np.array([[620.,0,320.],[0,622.,240.],[0,0,1.]])
         s=board.square_mm/1000
-        with self.lock:rvec=self.rvec.copy();z=self.z;offset=self.offset.copy();index=self.index
+        with self.lock:
+            rvec=self.rvec.copy();z=self.z;offset=self.offset.copy();index=self.index
+            scene=copy.deepcopy(self.adaptive_scene) if getattr(self,'adaptive_scene',None) and self.adaptive_scene['camera']==camera else None
         factor=max(1,board.square_mm/25*board.columns/9);z*=factor;offset*=factor
         R=Rotation.from_rotvec(rvec).as_matrix();center=np.array([(board.columns-1)*s/2,(board.rows-1)*s/2,0])
         T=homogeneous(R,np.r_[offset,z]-R@center)
+        if scene:
+            T=np.linalg.inv(scene['G']@scene['X'])@scene['world'];rvec=Rotation.from_matrix(T[:3,:3]).as_rotvec()
         if stream=='color':
             pattern=np.zeros(((board.rows+1)*50,(board.columns+1)*50),np.uint8)
             for y in range(board.rows+1):
@@ -174,7 +220,15 @@ class MockSource:
             image=cv2.cvtColor(image,cv2.COLOR_GRAY2BGR)
             cv2.putText(image,'MOCK / NO HARDWARE',(12,25),cv2.FONT_HERSHEY_SIMPLEX,.55,(40,80,210),2)
             encoding='bgr8'
-        else:image=np.full((height,width),6500,np.uint16);encoding='16UC1'
+        else:
+            image=np.full((height,width),6500,np.uint16);encoding='16UC1'
+            if scene:
+                # Physically coherent plane for adaptive MOCK RGB-D evidence.
+                yy,xx=np.mgrid[:height,:width];rays=np.stack([(xx-k[0,2])/k[0,0],(yy-k[1,2])/k[1,1],np.ones_like(xx)],axis=-1)
+                normal=T[:3,2];denominator=rays@normal
+                with np.errstate(divide='ignore',invalid='ignore'):zvalues=float(normal@T[:3,3])/denominator
+                valid=np.isfinite(zvalues)&(zvalues>0)&(zvalues<6.5)
+                image[:]=0;image[valid]=np.round(zvalues[valid]/.0001).astype(np.uint16)
         stamp=time.time();at=time.monotonic();frame_id=f'{CAMERAS[camera]["frame_prefix"]}_{stream}_optical_frame'
         info={'width':width,'height':height,'k':k.ravel().tolist(),'d':[0.]*5,'r':np.eye(3).ravel().tolist(),
               'p':np.c_[k,np.zeros(3)].ravel().tolist(),'distortion_model':'plumb_bob',
@@ -185,7 +239,21 @@ class MockSource:
         now=time.time();at=time.monotonic()
         return [{'stamp':now-.6+i*.01,'received':at-.6+i*.01,'positions':{'mock_joint':0.}} for i in range(61)]
 
+    def paired_depth(self,camera,color,board=None,max_skew_ms=80):
+        with self.lock:
+            if color.sequence!=self.index:raise ValueError('模拟姿态已变化，不能配对旧彩色图')
+        depth=self.frame(camera,board,'depth')
+        if depth.sequence!=color.sequence:raise ValueError('模拟姿态已变化，不能配对旧彩色图')
+        depth.stamp=color.stamp;depth.info_stamp=color.stamp
+        depth.info['header']['stamp']=copy.deepcopy(color.info['header']['stamp'])
+        return depth
+
+    def depth_registration(self,camera,color,depth):
+        return {'T_color_depth':np.eye(4).tolist(),'source':'MOCK identity; simulated depth is not a physical accuracy measurement'}
+
     def mock_mount(self,board):
+        with self.lock:
+            if getattr(self,'adaptive_scene',None):return self.adaptive_scene['G'].copy()
         s=board.square_mm/1000
         with self.lock:R=Rotation.from_rotvec(self.rvec).as_matrix();z=self.z;offset=self.offset.copy()
         factor=max(1,board.square_mm/25*board.columns/9);z*=factor;offset*=factor
@@ -193,5 +261,12 @@ class MockSource:
         X=homogeneous(Rotation.from_euler('xyz',[.1,-.15,.08]).as_matrix(),[.04,.02,.09])
         Y=homogeneous(Rotation.from_euler('xyz',[.02,.03,-.05]).as_matrix(),[.7,.1,.6])
         return Y@np.linalg.inv(C)@np.linalg.inv(X)
+
+    def configure_adaptive(self,camera,world,X,q,G):
+        with self.lock:self.adaptive_scene={'camera':camera,'world':world.copy(),'X':X.copy(),'G':G.copy()}
+
+    def update_adaptive_mount(self,G):
+        with self.lock:
+            self.adaptive_scene['G']=G.copy();self.index+=1
 
     def close(self):pass

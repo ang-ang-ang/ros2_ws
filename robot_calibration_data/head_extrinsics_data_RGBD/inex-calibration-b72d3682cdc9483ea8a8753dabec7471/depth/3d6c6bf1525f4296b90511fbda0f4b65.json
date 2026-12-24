@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "status": "paired",
+  "backend": "ros",
+  "pairing": {
+    "method": "nearest_acquisition_stamp",
+    "skew_ms": 0.018835067749023438,
+    "max_skew_ms": 80.0,
+    "hardware_synchronized": false,
+    "timestamp_source": "image header acquisition stamp"
+  },
+  "color": {
+    "stamp": 1798100556.908023,
+    "sequence": 247483,
+    "topic": "/camera/head/color/image_raw",
+    "frame_id": "head_color_optical_frame",
+    "encoding": "rgb8",
+    "dtype": "uint8",
+    "width": 1280,
+    "height": 720,
+    "camera_info_stamp": 1798100556.941396,
+    "camera_info": {
+      "header": {
+        "stamp": {
+          "sec": 1798100556,
+          "nanosec": 941395968
+        },
+        "frame_id": "head_color_optical_frame"
+      },
+      "height": 720,
+      "width": 1280,
+      "distortion_model": "plumb_bob",
+      "d": [
+        -0.029302168637514114,
+        0.03407461941242218,
+        0.00028126908000558615,
+        0.0002077411045320332,
+        -0.012083918787539005,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "k": [
+        606.447509765625,
+        0.0,
+        644.6891479492188,
+        0.0,
+        606.534912109375,
+        359.3231506347656,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "r": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "p": [
+        606.447509765625,
+        0.0,
+        644.6891479492188,
+        0.0,
+        0.0,
+        606.534912109375,
+        359.3231506347656,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "binning_x": 0,
+      "binning_y": 0,
+      "roi": {
+        "x_offset": 0,
+        "y_offset": 0,
+        "height": 0,
+        "width": 0,
+        "do_rectify": false
+      }
+    },
+    "received_age_ms": 40.632,
+    "image_file": "3d6c6bf1525f4296b90511fbda0f4b65.png"
+  },
+  "depth": {
+    "stamp": 1798100556.908042,
+    "sequence": 247482,
+    "topic": "/camera/head/depth/image_raw",
+    "frame_id": "head_depth_optical_frame",
+    "encoding": "16UC1",
+    "dtype": "uint16",
+    "width": 848,
+    "height": 480,
+    "camera_info_stamp": 1798100556.908042,
+    "camera_info": {
+      "header": {
+        "stamp": {
+          "sec": 1798100556,
+          "nanosec": 908041984
+        },
+        "frame_id": "head_depth_optical_frame"
+      },
+      "height": 480,
+      "width": 848,
+      "distortion_model": "plumb_bob",
+      "d": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "k": [
+        412.68505859375,
+        0.0,
+        420.0250244140625,
+        0.0,
+        412.68505859375,
+        239.66876220703125,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "r": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "p": [
+        412.68505859375,
+        0.0,
+        420.0250244140625,
+        0.0,
+        0.0,
+        412.68505859375,
+        239.66876220703125,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "binning_x": 0,
+      "binning_y": 0,
+      "roi": {
+        "x_offset": 0,
+        "y_offset": 0,
+        "height": 0,
+        "width": 0,
+        "do_rectify": true
+      }
+    },
+    "received_age_ms": 49.109,
+    "scale_m_per_unit": 0.001,
+    "scale_source": "当前 Orbbec 驱动将 getValueScale 后的深度发布为毫米，请核对安装版本",
+    "geometry": "raw",
+    "quantity": "optical_axis_z",
+    "aligned_to_color": false,
+    "invalid_values": "0",
+    "valid_fraction": 0.9362298545597484,
+    "image_file": "depth/3d6c6bf1525f4296b90511fbda0f4b65.png",
+    "metadata_file": "depth/3d6c6bf1525f4296b90511fbda0f4b65.json"
+  },
+  "registration": {
+    "T_color_depth": [
+      [
+        0.9999962806657676,
+        0.002106064109310081,
+        -0.0017329594913485565,
+        -0.023796752595566323
+      ],
+      [
+        -0.002107959210137241,
+        0.9999971815107856,
+        -0.0010924643944288006,
+        9.472814651588092e-05
+      ],
+      [
+        0.0017306538069691156,
+        0.0010961133391091638,
+        0.9999979016842726,
+        0.00012906939540152488
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "source": "ROS TF: latest fixed internal optical transform",
+    "from_frame": "head_depth_optical_frame",
+    "to_frame": "head_color_optical_frame",
+    "point_convention": "p_color = T_color_depth @ p_depth",
+    "translation_unit": "m"
+  },
+  "cross_validation_ready": true,
+  "warnings": []
+}

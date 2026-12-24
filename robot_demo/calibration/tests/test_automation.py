@@ -94,6 +94,28 @@ def test_real_urdf_planned_fk_and_diversity_are_checked_offline():
     asyncio.run(run())
 
 
+def test_head_near_pitch_limit_can_use_two_other_axes_without_relaxing_guards():
+    async def run():
+        root=Path(__file__).resolve().parents[2]
+        model=RobotModel(root/'models/f1.urdf',yaml.safe_load((root/'models/f1_groups.yaml').read_text())['robot_model']['groups'],
+                         yaml.safe_load((root/'calibration/profiles/f1_head.yaml').read_text()))
+        state=await MockMotion(MockSource()).snapshot()
+        head=state['parts']['h'];head.update(degrees=[.3123564,-19.4246898,.0038775],
+            lower_deg=[-44,-27,-14],upper_deg=[44,27,14])
+        original=copy.deepcopy(state)
+        positions={f'{prefix}_{i+1}':0. for prefix,n in [('body',5),('head',3),('left',7),('right',7)] for i in range(n)}
+        positions.update({name:math.radians(value) for name,value in zip(head['names'],head['degrees'])})
+        with pytest.raises(ValueError,match='6.57'):
+            build_trajectory(state,'head',Sweep(axes=[1,2,3],amplitude_deg=10),model,positions)
+        with pytest.raises(ValueError,match='激励不足'):
+            build_trajectory(state,'head',Sweep(axes=[1,2,3],amplitude_deg=6),model,positions)
+        plan=build_trajectory(state,'head',Sweep(axes=[1,3],amplitude_deg=10),model,positions)
+        assert plan['rotation_diversity']['sufficient'] and plan['sample_count']==30
+        assert all(step['axis'] in (1,3) and abs(step['target_deg'][1]-head['degrees'][1])<1e-9 for step in plan['steps'])
+        assert state==original
+    asyncio.run(run())
+
+
 def test_origin_tracking_handles_180_reversal_but_not_large_jumps():
     previous=np.mgrid[0:8,0:5].T.reshape(-1,2)*30.+[150,120]
     aligned,reverse=align_origin(previous,(previous+[4,2])[::-1],(640,480))

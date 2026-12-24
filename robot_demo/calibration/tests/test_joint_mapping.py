@@ -53,6 +53,7 @@ def seed(tmp_path):
 def test_rebuild_keeps_raw_data_and_solves_independent_validation(tmp_path):
     original,corrected=models();old,folder,raw=seed(tmp_path)
     new=rebuild_session(tmp_path,old['id'],corrected,'head auto ex 1 · J3修正')
+    assert not new['config']['record_depth']
     assert new['id']!=old['id'] and new['result'] is None
     assert (folder/'session.json').read_bytes()==raw
     assert new['derived_from']['session_json_sha256']==sha256(raw).hexdigest()
@@ -76,6 +77,23 @@ def test_rebuild_keeps_raw_data_and_solves_independent_validation(tmp_path):
             assert candidate['derived_from']['session_id']==old['id']
             assert len([x for x in archive.namelist() if x.startswith('images/')])==28
     finally:engine.close()
+
+
+def test_rebuild_preserves_paired_depth_files_and_metadata(tmp_path):
+    _,corrected=models();s,folder,_=seed(tmp_path)
+    entry=s['samples'][0];prefix='depth/'+entry['id'];(folder/'depth').mkdir()
+    entry['rgbd']={'depth':{'image_file':prefix+'.png','metadata_file':prefix+'.json'},
+                   'cross_validation_ready':True,'pairing':{'skew_ms':4.}}
+    (folder/(prefix+'.png')).write_bytes(b'original lossless depth bytes')
+    metadata=json.dumps(entry['rgbd']).encode();(folder/(prefix+'.json')).write_bytes(metadata)
+    s['config']['record_depth']=True;(folder/'session.json').write_text(json.dumps(s))
+    source_bytes=(folder/'session.json').read_bytes()
+    new=rebuild_session(tmp_path,s['id'],corrected,'RGB-D FK rebuild')
+    assert new['config']['record_depth']
+    assert new['samples'][0]['rgbd']==entry['rgbd']
+    assert (tmp_path/new['id']/(prefix+'.png')).read_bytes()==b'original lossless depth bytes'
+    assert (tmp_path/new['id']/(prefix+'.json')).read_bytes()==metadata
+    assert (folder/'session.json').read_bytes()==source_bytes
 
 
 def test_rebuild_rejects_missing_raw_feedback_without_creating_copy(tmp_path):
