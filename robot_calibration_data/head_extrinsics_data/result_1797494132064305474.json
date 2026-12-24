@@ -1,0 +1,286 @@
+{
+  "kind": "handeye",
+  "method": "park",
+  "status": "candidate_pass",
+  "G_T_C": [
+    [
+      -0.005290032075703853,
+      -0.43341559756111536,
+      0.9011786367593162,
+      0.11019525985764499
+    ],
+    [
+      -0.9999537767467479,
+      0.009528230769381786,
+      -0.0012873182666329895,
+      0.021300804554582085
+    ],
+    [
+      -0.008028694199695445,
+      -0.9011437913058865,
+      -0.43344596832858073,
+      0.11967019014674037
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "B_T_board_training_mean": [
+    [
+      -0.06421956354712802,
+      0.2939290136279607,
+      0.9536674381593991,
+      0.8868669013771214
+    ],
+    [
+      0.9979046306903863,
+      0.011362273497896508,
+      0.06369652100110146,
+      -0.24909019931302206
+    ],
+    [
+      0.00788642533098105,
+      0.9557597154560628,
+      -0.29404280403853744,
+      0.7447477006097952
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "translation_m": [
+    0.11019525985764499,
+    0.021300804554582085,
+    0.11967019014674037
+  ],
+  "quaternion_xyzw": [
+    -0.5955307938057223,
+    0.6017192516393478,
+    -0.37493860596694417,
+    0.3777539643620889
+  ],
+  "training": {
+    "max_position_mm": 2.1440975841456864,
+    "max_rotation_deg": 0.24549816932540924,
+    "rms_position_mm": 1.0079196663656578,
+    "per_view": [
+      {
+        "id": "670d88de667444debc1508d7d73fbb24",
+        "position_mm": 0.6405190961817022,
+        "rotation_deg": 0.03380213767732519
+      },
+      {
+        "id": "2a2dd22e16b64b1897149696051d9c39",
+        "position_mm": 0.6731175410804213,
+        "rotation_deg": 0.04009560640285783
+      },
+      {
+        "id": "0d91ecc46c224d9ea1ef8a5865f222ab",
+        "position_mm": 0.4815564190573613,
+        "rotation_deg": 0.05385707389721396
+      },
+      {
+        "id": "05aa21bef2d74d528000f0d2c35de18f",
+        "position_mm": 0.6796161940979213,
+        "rotation_deg": 0.03215928370149372
+      },
+      {
+        "id": "72c4d39992694da4b35653aeaa3d5e19",
+        "position_mm": 0.6342777018070436,
+        "rotation_deg": 0.09855547332051548
+      },
+      {
+        "id": "811ce3b1564d48cf8acbdd0a8d636269",
+        "position_mm": 0.8211287861726708,
+        "rotation_deg": 0.07891967633942745
+      },
+      {
+        "id": "928fce0bf62d44359cb50dffe14eb062",
+        "position_mm": 0.5831176708735951,
+        "rotation_deg": 0.0968242830068156
+      },
+      {
+        "id": "0d9195e1ca2648a18cb580bfa33f062d",
+        "position_mm": 0.7728016174093701,
+        "rotation_deg": 0.07132814444742287
+      },
+      {
+        "id": "ad8e6f95ece5470398316bf2864c2497",
+        "position_mm": 0.13970991029952737,
+        "rotation_deg": 0.022375645477113796
+      },
+      {
+        "id": "13de3023265e4b8780498ab01ef0510b",
+        "position_mm": 0.858815361325583,
+        "rotation_deg": 0.10084902298252049
+      },
+      {
+        "id": "66c3935eb1a149b1ab78336f30435bd3",
+        "position_mm": 2.1440975841456864,
+        "rotation_deg": 0.1313234793634237
+      },
+      {
+        "id": "b323af01a9a741ee9bba21674bdb3731",
+        "position_mm": 0.7211516009791754,
+        "rotation_deg": 0.08299120025039429
+      },
+      {
+        "id": "e141134fe25940478effe5a5cbe2ba65",
+        "position_mm": 0.6527391663741885,
+        "rotation_deg": 0.05511670977342006
+      },
+      {
+        "id": "d4b4c97d80044d4ea936f5f066439a89",
+        "position_mm": 1.101247744886707,
+        "rotation_deg": 0.07119318999993236
+      },
+      {
+        "id": "859be010bc76428693879f1ef770e005",
+        "position_mm": 1.4913535860326073,
+        "rotation_deg": 0.1241237522416174
+      },
+      {
+        "id": "b4f3b91fe78442c8a7da0f489b3b978a",
+        "position_mm": 0.5526940892884575,
+        "rotation_deg": 0.09070495995775348
+      },
+      {
+        "id": "259697274c8941d9bc494eb8a445bdfb",
+        "position_mm": 1.8961032216243505,
+        "rotation_deg": 0.24549816932540924
+      },
+      {
+        "id": "9ee2e636b74c422f9685e7aae1201145",
+        "position_mm": 1.2254670417906957,
+        "rotation_deg": 0.11697435155207489
+      },
+      {
+        "id": "b0bc37994a0d46638166695f2fb36bb2",
+        "position_mm": 0.4968322518772067,
+        "rotation_deg": 0.09070687239819256
+      },
+      {
+        "id": "682fc5ee04bf4a39bbfb24ca7f353e71",
+        "position_mm": 0.6286845514278951,
+        "rotation_deg": 0.06601765765880356
+      },
+      {
+        "id": "a48f4a1a4d6c4037af253fb0d8895f29",
+        "position_mm": 1.3728915289609767,
+        "rotation_deg": 0.07043466700311549
+      },
+      {
+        "id": "d08977b3f7194fff95b0a32d6a626743",
+        "position_mm": 0.5088714028713088,
+        "rotation_deg": 0.08631307317031657
+      },
+      {
+        "id": "dd84c29d12f44c508ba47471e26b08dd",
+        "position_mm": 0.6090446599803497,
+        "rotation_deg": 0.09545198904606729
+      },
+      {
+        "id": "223d219ea36f4501ad5b1cf4abd702d2",
+        "position_mm": 1.2373025161041558,
+        "rotation_deg": 0.08300127619874872
+      },
+      {
+        "id": "256c52f8b6a04d329c6cedc7d881c566",
+        "position_mm": 1.4139305976313086,
+        "rotation_deg": 0.10865902583729094
+      }
+    ]
+  },
+  "validation": {
+    "max_position_mm": 1.5762620946554546,
+    "max_rotation_deg": 0.12358762775793795,
+    "rms_position_mm": 0.9064687913151759,
+    "per_view": [
+      {
+        "id": "e21f5494f28e4f55b622c5ea2aefdcf4",
+        "position_mm": 0.638650683092708,
+        "rotation_deg": 0.06442589265720496
+      },
+      {
+        "id": "56fa8efed1f1446c9b6690666ca7ee76",
+        "position_mm": 0.5024999448314993,
+        "rotation_deg": 0.017485810934584445
+      },
+      {
+        "id": "d6c75586f8b24659890430ffa4a86eb8",
+        "position_mm": 0.6713780452818102,
+        "rotation_deg": 0.06537972992365697
+      },
+      {
+        "id": "ca48d05678994faa93969a637274416c",
+        "position_mm": 1.5762620946554546,
+        "rotation_deg": 0.10015635902741785
+      },
+      {
+        "id": "bd39187467aa444f96a36644269ab2d1",
+        "position_mm": 1.009073176172509,
+        "rotation_deg": 0.12358762775793795
+      },
+      {
+        "id": "465a0b3485674236a012e108cc2e8e9f",
+        "position_mm": 0.26972517604505003,
+        "rotation_deg": 0.06823837685102573
+      },
+      {
+        "id": "b90e267534b2444a9340735247d73380",
+        "position_mm": 1.0320309014903066,
+        "rotation_deg": 0.10240568769899072
+      }
+    ]
+  },
+  "diversity": {
+    "rotation_span_deg": 28.937698355977737,
+    "rotation_singular_values_deg": [
+      10.899267813806187,
+      8.683722907112822,
+      7.278130096292245
+    ],
+    "sufficient": true
+  },
+  "point_convention": "p_G = G_T_C @ p_C",
+  "translation_unit": "m",
+  "criteria": "训练和独立验证的固定板位置最大分散≤5mm、旋转≤1°；需再用独立实物做任务空间验证",
+  "revision": 32,
+  "created": 1797494132.064269,
+  "session_id": "d58a0d063f534b3793976a01f8bdddf3",
+  "backend": "ros",
+  "serial": "CPBJ463000B6",
+  "frame_id": "head_color_optical_frame",
+  "base_frame": "base_link",
+  "mount_frame": "Head_link",
+  "robot_model_sha256": "cc0749db39910dc37f5b37788b9bf6c7c682e056096fa7ddf6c2b3e8631d2c96",
+  "intrinsics_source": "live_camera_info",
+  "kinematics": {
+    "urdf_sha256": "dce05790637376a243d65b32725e8fd2583f9cd0888b4f15ffa1d18f1025f322",
+    "model_sha256": "cc0749db39910dc37f5b37788b9bf6c7c682e056096fa7ddf6c2b3e8631d2c96",
+    "profile_id": "f1_head_j3_sign_v1",
+    "joint_signs": {
+      "head_joint_1": 1,
+      "head_joint_2": 1,
+      "head_joint_3": -1
+    },
+    "convention": "q_urdf = joint_sign * q_feedback_rad; unlisted joints use +1",
+    "scope": "calibration_fk_only"
+  },
+  "derived_from": {
+    "session_id": "810d5dd9885247b483e090ad289c427c",
+    "revision": 32,
+    "session_json_sha256": "9d57cd301599522713f7adb5c50cd17d3c6a7bddfd604f22c4a2f8e57d7e0d6b",
+    "robot_model_sha256": "dce05790637376a243d65b32725e8fd2583f9cd0888b4f15ffa1d18f1025f322",
+    "operation": "recompute_all_B_T_G_from_saved_raw_joint_positions",
+    "raw_images_joints_timestamps_unchanged": true
+  },
+  "hardware_policy": "离线候选结果；不会上电、运动、写 EEPROM、修改原内参或发布 TF",
+  "stale": false
+}
