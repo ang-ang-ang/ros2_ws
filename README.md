@@ -520,6 +520,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv-robot-demo/bin/python -m pytest \
 | --- | --- |
 | ping 不通、NO-CARRIER | 查开机、网线/端口，电脑是否 `192.168.10.20/24`，路由是否走有线；换电脑先核实接口名 |
 | SSH 可用，8000/8001 连接失败 | 机器人 `ss -ltnp` 查监听，电脑查隧道；隧道不能代替 API 启动；检查端口是否被占用 |
+| `run_robot.sh` 启动报“没有新鲜反馈：/inex/joint_states” | 先检查实际消息是否持续到达；`inex_ros.service` 显示 active、话题名存在都不能证明反馈正常。检查 `journalctl -k -b` 的 EtherCAT / SDO 错误和从站状态。2026-12-24 曾因从站 13（右臂 J5）SDO 初始化无响应、停在 PREOP，导致总线计数 69/72、无关节反馈而启动失败。先在全身下电和现场确认条件下处理总线，再启动 API；不伪造关节数据或放宽新鲜度检查 |
 | 页面打开，状态和全部图像为空 | 确认 ROS 后端，查 system_status/joint_states；机器人内部须保留 `192.168.127.170/24`。若既有 agv-static 未激活且地址缺失，可在机器人执行 `nmcli connection up agv-static` 恢复原配置，勿改成调试网段 |
 | 头部有图，两腕没图或频繁卡顿 | 核对序列号、命名空间及是否同一设备有两套驱动。2026-12-22 曾出现厂家 right_wrist/left_wrist 与辅助 d405_序列号同时打开设备，导致反复 USB 重连、无帧和巨量日志。每序列号只保留一套；用 tail 读日志末尾，勿全文加载大日志，恢复后实测帧率/断流再判断硬件 |
 | 401 / 登录无效 | 用 `.api-token-robot`，不是 SSH 密码或 mock token；重新运行连接脚本取得当前密钥 |

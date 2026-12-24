@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "status": "paired",
+  "backend": "ros",
+  "pairing": {
+    "method": "nearest_acquisition_stamp",
+    "skew_ms": 0.3039836883544922,
+    "max_skew_ms": 80.0,
+    "hardware_synchronized": false,
+    "timestamp_source": "image header acquisition stamp"
+  },
+  "color": {
+    "stamp": 1798107775.6080925,
+    "sequence": 128328,
+    "topic": "/camera/d405_260322274065/color/image_raw",
+    "frame_id": "d405_260322274065_color_optical_frame",
+    "encoding": "rgb8",
+    "dtype": "uint8",
+    "width": 640,
+    "height": 480,
+    "camera_info_stamp": 1798107775.6080925,
+    "camera_info": {
+      "header": {
+        "stamp": {
+          "sec": 1798107775,
+          "nanosec": 608092529
+        },
+        "frame_id": "d405_260322274065_color_optical_frame"
+      },
+      "height": 480,
+      "width": 640,
+      "distortion_model": "plumb_bob",
+      "d": [
+        -0.054679371416568756,
+        0.058924898505210876,
+        0.00043344576261006296,
+        0.0002655131684150547,
+        -0.019977916032075882
+      ],
+      "k": [
+        394.5643005371094,
+        0.0,
+        317.593505859375,
+        0.0,
+        394.1805419921875,
+        233.2411346435547,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "r": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "p": [
+        394.5643005371094,
+        0.0,
+        317.593505859375,
+        0.0,
+        0.0,
+        394.1805419921875,
+        233.2411346435547,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "binning_x": 0,
+      "binning_y": 0,
+      "roi": {
+        "x_offset": 0,
+        "y_offset": 0,
+        "height": 0,
+        "width": 0,
+        "do_rectify": false
+      }
+    },
+    "received_age_ms": 56.606,
+    "image_file": "5d8539ddfe9749c18505a2fb052a6d61.png"
+  },
+  "depth": {
+    "stamp": 1798107775.6077886,
+    "sequence": 128325,
+    "topic": "/camera/d405_260322274065/depth/image_rect_raw",
+    "frame_id": "d405_260322274065_depth_optical_frame",
+    "encoding": "16UC1",
+    "dtype": "uint16",
+    "width": 640,
+    "height": 480,
+    "camera_info_stamp": 1798107775.6077886,
+    "camera_info": {
+      "header": {
+        "stamp": {
+          "sec": 1798107775,
+          "nanosec": 607788574
+        },
+        "frame_id": "d405_260322274065_depth_optical_frame"
+      },
+      "height": 480,
+      "width": 640,
+      "distortion_model": "plumb_bob",
+      "d": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "k": [
+        388.0706787109375,
+        0.0,
+        320.4032897949219,
+        0.0,
+        388.0706787109375,
+        234.87828063964844,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "r": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "p": [
+        388.0706787109375,
+        0.0,
+        320.4032897949219,
+        0.0,
+        0.0,
+        388.0706787109375,
+        234.87828063964844,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "binning_x": 0,
+      "binning_y": 0,
+      "roi": {
+        "x_offset": 0,
+        "y_offset": 0,
+        "height": 0,
+        "width": 0,
+        "do_rectify": false
+      }
+    },
+    "received_age_ms": 69.991,
+    "scale_m_per_unit": 0.0010000000474974513,
+    "scale_source": "本次启动只读 SDK depth_sensor.get_depth_scale()",
+    "geometry": "rectified",
+    "quantity": "optical_axis_z",
+    "aligned_to_color": false,
+    "invalid_values": "0",
+    "valid_fraction": 0.47876953125,
+    "image_file": "depth/5d8539ddfe9749c18505a2fb052a6d61.png",
+    "metadata_file": "depth/5d8539ddfe9749c18505a2fb052a6d61.json"
+  },
+  "registration": {
+    "T_color_depth": [
+      [
+        0.9999939203262329,
+        -6.0748407122446224e-05,
+        0.0034946224186569452,
+        -9.426440556126181e-06
+      ],
+      [
+        6.601375935133547e-05,
+        0.9999988675117493,
+        -0.0015066050691530108,
+        9.999999747378752e-06
+      ],
+      [
+        -0.003494526958093047,
+        0.0015068264910951257,
+        0.9999927878379822,
+        1.0000000656873453e-05
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "source": "librealsense factory depth→color, 640×480@15 profile",
+    "from_frame": "d405_260322274065_depth_optical_frame",
+    "to_frame": "d405_260322274065_color_optical_frame",
+    "point_convention": "p_color = T_color_depth @ p_depth",
+    "translation_unit": "m"
+  },
+  "cross_validation_ready": true,
+  "warnings": []
+}
